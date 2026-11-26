@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BMS Brain - Battery Optimization Dashboard</title>
+    <title>BMS Brain — Pre-HIL Microgrid Control Workbench</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -11,1074 +11,648 @@
 </head>
 <body class="dark-theme">
     <div class="app-container">
-        <!-- HEADER -->
+
+        <!-- TOP HEADER -->
         <header class="app-header">
             <div class="logo-area">
                 <span class="logo-icon">⚡</span>
                 <div class="logo-text">
                     <h1>BMS BRAIN</h1>
-                    <span class="sub-logo">Battery Management & Sizing System</span>
+                    <span class="sub-logo">Microgrid Sizing, MPC, 4-Layer RT &amp; Pre-HIL Digital Twin Workbench</span>
                 </div>
             </div>
-            <div class="connection-status">
-                <div class="status-indicator online" id="status-indicator"></div>
-                <span id="status-text">SYSTEM ONLINE</span>
+            <div class="header-badges">
+                <div class="connection-status" id="header-tcp-pill" title="OpenDSS-G Direct Server TCP (127.0.0.1:6345)">
+                    <div class="status-indicator offline" id="header-tcp-dot"></div>
+                    <span id="header-tcp-text">DSTCP 6345: CHECKING</span>
+                </div>
+                <div class="connection-status">
+                    <div class="status-indicator online" id="status-indicator"></div>
+                    <span id="status-text">SYSTEM ONLINE</span>
+                </div>
             </div>
         </header>
 
-        <!-- PIPELINE FLOW VISUALIZATION -->
-        <section class="pipeline-viz">
-            <div class="section-title">
-                <h2>Data Flow Pipeline</h2>
-                <p>The sequential flow of data from raw inputs to sizing optimization</p>
+        <!-- GLOBAL WORKSPACE CONTROL BAR (3 Cases + Unified Date + One-Click Pre-HIL) -->
+        <section class="global-control-bar">
+            <div class="control-row-top">
+                <!-- 3-Case Selector -->
+                <div class="control-group">
+                    <span class="control-label">1. Active Microgrid Case</span>
+                    <div class="case-switcher" id="global-case-switcher">
+                        <button class="case-pill active" data-case="supermarket" onclick="selectCase('supermarket')">
+                            🏢 Supermarket <small>146.5 kW</small>
+                        </button>
+                        <button class="case-pill" data-case="ev" onclick="selectCase('ev')">
+                            ⚡ Lidl EV <small>110 kW</small>
+                        </button>
+                        <button class="case-pill" data-case="caltech_ev" onclick="selectCase('caltech_ev')">
+                            🎓 Caltech EV <small>150 kW</small>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Unified 24h Simulation Date -->
+                <div class="control-group control-group-date">
+                    <span class="control-label">2. 24h Evaluation Day (96 &times; 15 min)</span>
+                    <div class="date-controls-inline">
+                        <select id="global-date-preset" class="sim-select" onchange="onPresetDateChange(this.value)">
+                            <option value="2024-10-24">🌟 2024-10-24 (Thu) — Sunny Showcase [PV: 103.2 kW]</option>
+                            <option value="2024-10-05">☀️ 2024-10-05 (Sat) — Max Test PV Energy [PV: 108.0 kW]</option>
+                            <option value="2024-10-01">📅 2024-10-01 (Tue) — Test Split Start [PV: 74.4 kW]</option>
+                            <option value="2024-07-30">🔥 2024-07-30 (Tue) — Summer Peak PV [PV: 132.0 kW]</option>
+                            <option value="2024-08-22">⚡ 2024-08-22 (Thu) — Summer PV + High EV [PV: 129.2 kW]</option>
+                            <option value="2024-11-01">🎓 2024-11-01 (Fri) — Caltech High Energy [EV: 62.6 kW]</option>
+                            <option value="2024-11-11">🚗 2024-11-11 (Mon) — High EV Fleet Day [EV: 78.0 kW]</option>
+                            <option value="2024-12-07">🏆 2024-12-07 (Sat) — Caltech Max EV Peak [EV: 81.5 kW]</option>
+                            <option value="2024-10-26">☀️ 2024-10-26 (Sat) — Balanced Autumn [PV: 58.0 kW]</option>
+                            <option value="custom">✏️ Custom Date &rarr;</option>
+                        </select>
+                        <input type="date" id="global-date-input" class="sim-date-input" value="2024-10-24" min="2022-01-08" max="2024-12-30" onchange="onCustomDateInputChange(this.value)">
+                    </div>
+                </div>
+
+                <!-- One-Click Pre-HIL Pipeline Trigger -->
+                <div class="control-group control-group-run">
+                    <span class="control-label">3. End-to-End Pre-HIL Execution</span>
+                    <div class="pre-hil-run-cluster">
+                        <button class="btn-run-prehil" id="btn-run-prehil" onclick="runPreHILPipeline()">
+                            🚀 Run Pre-HIL (MPC &rarr; RT &rarr; OpenDSS)
+                        </button>
+                        <label class="inline-check" title="Also run Data Cleaning, Battery Sizing, and ML Forecasting before MPC">
+                            <input type="checkbox" id="chk-include-offline" onchange="updatePreHILButtonText()">
+                            <span>Include Cleaning, Sizing &amp; Forecast</span>
+                        </label>
+                    </div>
+                </div>
             </div>
-            <div class="pipeline-steps">
-                <div class="step-node" id="node-pv_cleaner">
-                    <div class="node-icon">🧹</div>
-                    <div class="node-label">PV Cleaner</div>
-                    <div class="node-sub">Clean Solar Gen</div>
+
+            <!-- Live Pipeline Progress Strip (Visible whenever running / warning / done) -->
+            <div class="pipeline-banner hidden" id="pipeline-banner">
+                <div class="pipeline-banner-top">
+                    <div class="pipeline-banner-status">
+                        <span class="status-badge idle" id="pipeline-status-badge">Idle</span>
+                        <span id="pipeline-status-msg">Ready to execute Pre-HIL workflow.</span>
+                    </div>
+                    <div class="pipeline-banner-actions">
+                        <span id="pipeline-percentage" class="mono-pct">0%</span>
+                        <button class="btn-ghost-sm" onclick="togglePipelineLogDrawer()">📋 Logs</button>
+                    </div>
                 </div>
-                <div class="flow-line" id="line-pv-con"></div>
-                
-                <div class="step-node" id="node-con_cleaner">
-                    <div class="node-icon">🔌</div>
-                    <div class="node-label">Consumption Cleaner</div>
-                    <div class="node-sub">Clean Load Profile</div>
+                <div class="pipeline-progress-bar">
+                    <div class="bar-fill" id="pipeline-fill"></div>
                 </div>
-                <div class="flow-line" id="line-con-opt"></div>
-                
-                <div class="step-node" id="node-battery_optimizer">
-                    <div class="node-icon">🔋</div>
-                    <div class="node-label">Battery Optimizer</div>
-                    <div class="node-sub">LP Sizing & Scheduling</div>
+                <div class="pipeline-warning-box hidden" id="pipeline-warning-box">
+                    <span id="pipeline-warning-text"></span>
+                    <div class="warning-quick-btns">
+                        <button class="btn-ghost-sm" onclick="goToStep(5)">Go to Step 5 (OpenDSS-G)</button>
+                        <button class="btn-ghost-sm" onclick="goToStep(6)">Go to Step 6 (Loopback Sim)</button>
+                    </div>
+                </div>
+                <div class="console-log collapsed" id="log-pipeline">
+                    <pre>Pipeline execution logs will stream here...</pre>
                 </div>
             </div>
         </section>
 
-        <!-- TABS CONTROLLER -->
-        <div class="tab-controller">
-            <button class="tab-btn active" onclick="switchTab('individual')">Single Modules</button>
-            <button class="tab-btn" onclick="switchTab('pipeline')">Full Pipeline (Run All)</button>
-            <button class="tab-btn" onclick="switchTab('forecasting')">🔮 Forecasting Studio</button>
-            <button class="tab-btn" onclick="switchTab('mpc')">🎯 MPC Controller</button>
-            <button class="tab-btn" onclick="switchTab('rt')">⚡ Real-Time Controller</button>
-            <button class="tab-btn" onclick="switchTab('opendss')">🔌 OpenDSS-G (DSTCP)</button>
-        </div>
+        <!-- INTERACTIVE 6-STEP HORIZONTAL PIPELINE STEPPER -->
+        <nav class="stepper-nav" aria-label="Pipeline Steps">
+            <button class="step-node active" id="step-btn-1" onclick="goToStep(1)">
+                <div class="node-icon"><span>01</span></div>
+                <div class="node-label">Data &amp; Sizing</div>
+                <div class="node-sub">Clean &amp; LP Sizing</div>
+            </button>
+            <div class="flow-line" id="flow-1-2"></div>
 
-        <!-- MAIN LAYOUT -->
+            <button class="step-node" id="step-btn-2" onclick="goToStep(2)">
+                <div class="node-icon"><span>02</span></div>
+                <div class="node-label">Forecasting</div>
+                <div class="node-sub">ML 24h Predictions</div>
+            </button>
+            <div class="flow-line" id="flow-2-3"></div>
+
+            <button class="step-node" id="step-btn-3" onclick="goToStep(3)">
+                <div class="node-icon"><span>03</span></div>
+                <div class="node-label">Day-Ahead MPC</div>
+                <div class="node-sub">96-Step IPOPT NLP</div>
+            </button>
+            <div class="flow-line" id="flow-3-4"></div>
+
+            <button class="step-node" id="step-btn-4" onclick="goToStep(4)">
+                <div class="node-icon"><span>04</span></div>
+                <div class="node-label">Real-Time Ctrl</div>
+                <div class="node-sub">4-Layer Compensation</div>
+            </button>
+            <div class="flow-line" id="flow-4-5"></div>
+
+            <button class="step-node" id="step-btn-5" onclick="goToStep(5)">
+                <div class="node-icon"><span>05</span></div>
+                <div class="node-label">OpenDSS-G</div>
+                <div class="node-sub">AC Grid Digital Twin</div>
+            </button>
+            <div class="flow-line" id="flow-5-6"></div>
+
+            <button class="step-node" id="step-btn-6" onclick="goToStep(6)">
+                <div class="node-icon"><span>06</span></div>
+                <div class="node-label">Pre-HIL Loopback</div>
+                <div class="node-sub">Cinergia / LabVIEW Prep</div>
+            </button>
+        </nav>
+
+        <!-- MAIN STEP VIEWPORT -->
         <main class="main-content">
-            
-            <!-- TAB 1: INDIVIDUAL MODULES -->
-            <section id="tab-individual" class="tab-panel active">
-                <div class="modules-grid">
-                    
-                    <!-- CARD 1: PV CLEANER -->
-                    <div class="module-card" id="card-pv_cleaner">
-                        <div class="card-header">
-                            <span class="card-num">01</span>
-                            <h3>PV Cleaner</h3>
-                            <span class="status-badge idle">Idle</span>
-                        </div>
-                        <p class="card-desc">Cleans and aligns solar PV generation data for 2022-2024. Downloads climate inputs and imputes missing data using a Random Forest model.</p>
-                        <div class="card-actions">
-                            <button class="btn-primary" onclick="runScript('pv_cleaner')">Run PV Cleaner</button>
-                        </div>
-                        <div class="progress-bar-container">
-                            <div class="progress-bar"></div>
-                        </div>
-                        <div class="console-log-header" onclick="toggleConsole('pv_cleaner')">
-                            <span>Console Log Output</span>
-                            <span class="arrow">▼</span>
-                        </div>
-                        <div class="console-log" id="log-pv_cleaner">
-                            <pre>Terminal output will appear here...</pre>
-                        </div>
-                        <div class="visualization-area" id="viz-pv_cleaner">
-                            <div class="viz-placeholder">Plot visualization will appear here upon successful run</div>
+
+            <!-- ================================================================ -->
+            <!-- STEP 1: DATA CLEANING & BATTERY SIZING                           -->
+            <!-- ================================================================ -->
+            <section id="step-panel-1" class="step-panel active">
+                <div class="step-header-bar">
+                    <div class="step-title-group">
+                        <span class="step-kicker">STEP 01 OF 06 &mdash; OFFLINE BASELINE</span>
+                        <h2>Data Cleaning &amp; Optimal Battery Sizing (<span class="active-case-name">Supermarket Facility</span>)</h2>
+                        <p>Cleans 2022–2024 PV &amp; demand time series and computes optimal battery capacity (<i>E</i><sub>B,max</sub>) &amp; inverter power (<i>P</i><sub>B,max</sub>) using PuLP MILP with French EPEX Spot + TURPE tariffs.</p>
+                    </div>
+                    <div class="step-nav-actions">
+                        <button class="btn-primary" id="btn-step1-sizing" onclick="runActiveCaseSizing()">🔋 Run Sizing (Supermarket)</button>
+                        <button class="btn-secondary" onclick="runScript('pv_cleaner')">☀️ Clean PV</button>
+                        <button class="btn-secondary" id="btn-step1-load-clean" onclick="runActiveLoadCleaner()">🔌 Clean Load</button>
+                        <button class="btn-next" onclick="goToStep(2)">Next: Forecasting &rarr;</button>
+                    </div>
+                </div>
+
+                <!-- Sizing KPIs -->
+                <div class="kpi-grid kpi-grid-4">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Active Case</span>
+                        <span class="kpi-value val-cyan active-case-name">Supermarket Facility</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Optimal Capacity (E_B_max)</span>
+                        <span class="kpi-value" id="s1-capacity">-- kWh</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Optimal Power (P_B_max)</span>
+                        <span class="kpi-value" id="s1-power">-- kW</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Annualized Cost (CAPEX+OPEX)</span>
+                        <span class="kpi-value val-amber" id="s1-cost">-- &euro;</span>
+                    </div>
+                </div>
+
+                <!-- Step 1 Graphs -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>Sizing &amp; Data Cleaning Visualizations</h3>
+                        <div class="sub-tabs" id="s1-viz-tabs">
+                            <button class="sub-tab active" data-viz="sizing" onclick="switchStep1Viz('sizing')">🔋 Active Case Sizing</button>
+                            <button class="sub-tab" data-viz="pv" onclick="switchStep1Viz('pv')">☀️ PV Cleaning</button>
+                            <button class="sub-tab" data-viz="load" onclick="switchStep1Viz('load')">🔌 Load Cleaning</button>
+                            <button class="sub-tab" data-viz="compare" onclick="switchStep1Viz('compare')">📊 Compare All 3 Cases</button>
                         </div>
                     </div>
+                    <div class="viz-stage" id="s1-viz-single">
+                        <img id="s1-plot-img" src="" alt="Step 1 Plot" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Plot not generated yet. Click Run above to generate.</div>
+                    </div>
+                    <div class="compare-grid-3 hidden" id="s1-viz-compare">
+                        <div class="compare-tile"><h4>🏢 Supermarket</h4><img id="s1-cmp-sm" src="" class="stage-img" onerror="handleImgError(this)"></div>
+                        <div class="compare-tile"><h4>⚡ Lidl EV</h4><img id="s1-cmp-ev" src="" class="stage-img" onerror="handleImgError(this)"></div>
+                        <div class="compare-tile"><h4>🎓 Caltech EV</h4><img id="s1-cmp-ce" src="" class="stage-img" onerror="handleImgError(this)"></div>
+                    </div>
+                </div>
 
-                    <!-- CARD 2: CONSUMPTION CLEANER -->
-                    <div class="module-card" id="card-con_cleaner">
-                        <div class="card-header">
-                            <span class="card-num">02</span>
-                            <h3>Consumption Cleaner</h3>
-                            <span class="status-badge idle">Idle</span>
-                        </div>
-                        <p class="card-desc">Loads building consumption data, repairs Excel date corruption for the 2022 dataset, resolves daylight savings, filters outliers, and resamples to 15-minute intervals.</p>
-                        <div class="card-actions">
-                            <button class="btn-primary" onclick="runScript('con_cleaner')">Run Consumption Cleaner</button>
-                        </div>
-                        <div class="progress-bar-container">
-                            <div class="progress-bar"></div>
-                        </div>
-                        <div class="console-log-header" onclick="toggleConsole('con_cleaner')">
-                            <span>Console Log Output</span>
+                <!-- Collapsible Console -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('log-step1')">
+                        <span>Step 1 Execution Logs (Cleaning / Battery Optimizer)</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); copyLogs('step1')">Copy</button>
                             <span class="arrow">▼</span>
                         </div>
-                        <div class="console-log" id="log-con_cleaner">
-                            <pre>Terminal output will appear here...</pre>
-                        </div>
-                        <div class="visualization-area" id="viz-con_cleaner">
-                            <div class="viz-placeholder">Plot visualization will appear here upon successful run</div>
-                        </div>
                     </div>
-
-                    <!-- CARD 3: BATTERY OPTIMIZER -->
-                    <div class="module-card" id="card-battery_optimizer">
-                        <div class="card-header">
-                            <span class="card-num">03</span>
-                            <h3>Battery Optimizer</h3>
-                            <span class="status-badge idle">Idle</span>
-                        </div>
-                        <p class="card-desc">Solves the battery sizing and scheduling optimization using PuLP and real French EPEX Spot wholesale prices. Run with either the Supermarket load or EV Chargers load completely discriminated.</p>
-                        <div class="card-actions card-actions-triple">
-                            <button class="btn-primary" id="btn-run-base" onclick="runScript('battery_optimizer')">Run Supermarket Only</button>
-                            <button class="btn-primary btn-ev" id="btn-run-ev" onclick="runScript('battery_optimizer_ev')">⚡ Run EV Chargers Only</button>
-                            <button class="btn-primary btn-caltech" id="btn-run-caltech" onclick="runScript('battery_optimizer_caltech')">🎓 Run Caltech EV Only</button>
-                        </div>
-                        <div class="progress-bar-container">
-                            <div class="progress-bar"></div>
-                        </div>
-                        <!-- Sizing Optimization Results -->
-                        <div class="optimization-results-panel hidden" id="results-battery_optimizer">
-                            <div class="panel-header-row">
-                                <div class="panel-title">Sizing Solution Details</div>
-                                <span class="mode-badge" id="card-metric-mode">Supermarket Only</span>
-                            </div>
-                            <div class="panel-grid">
-                                <div class="panel-metric">
-                                    <span class="p-label">Optimal Capacity</span>
-                                    <span class="p-val" id="card-metric-capacity">-- kWh</span>
-                                </div>
-                                <div class="panel-metric">
-                                    <span class="p-label">Optimal Power</span>
-                                    <span class="p-val" id="card-metric-power">-- kW</span>
-                                </div>
-                                <div class="panel-metric">
-                                    <span class="p-label">Annualized Cost</span>
-                                    <span class="p-val" id="card-metric-cost">-- €</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="console-log-header" onclick="toggleConsole('battery_optimizer')">
-                            <span>Console Log Output</span>
-                            <span class="arrow">▼</span>
-                        </div>
-                        <div class="console-log" id="log-battery_optimizer">
-                            <pre>Terminal output will appear here...</pre>
-                        </div>
-                        <div class="visualization-area" id="viz-battery_optimizer">
-                            <div class="viz-placeholder">Plot visualization will appear here upon successful run</div>
-                        </div>
+                    <div class="console-log collapsed" id="log-step1">
+                        <pre>Step 1 logs will appear here...</pre>
                     </div>
-
                 </div>
             </section>
 
-            <!-- TAB 2: FULL PIPELINE -->
-            <section id="tab-pipeline" class="tab-panel">
-                <div class="pipeline-run-box">
-                    <div class="run-header">
-                        <h2>Pipeline Execution Engine</h2>
-                        <button class="btn-large" id="btn-run-pipeline" onclick="runPipeline()">Run Sizing Pipeline</button>
+            <!-- ================================================================ -->
+            <!-- STEP 2: FORECASTING STUDIO                                       -->
+            <!-- ================================================================ -->
+            <section id="step-panel-2" class="step-panel">
+                <div class="step-header-bar">
+                    <div class="step-title-group">
+                        <span class="step-kicker">STEP 02 OF 06 &mdash; ML PREDICTIONS</span>
+                        <h2>24-Hour Forecasting Studio (<span class="active-case-name">Supermarket Facility</span>)</h2>
+                        <p>Multi-step LightGBM vs. XGBoost forecasting (lags `[1,2,3,4,96,672]` + weather/calendar features) powering the Day-Ahead MPC horizon.</p>
                     </div>
-                    
-                    <div class="pipeline-progress-section">
-                        <div class="progress-header">
-                            <span>Pipeline Status: <strong id="pipeline-status-text">Idle</strong></span>
-                            <span id="pipeline-percentage">0%</span>
-                        </div>
-                        <div class="pipeline-progress-bar">
-                            <div class="bar-fill" id="pipeline-fill"></div>
-                        </div>
+                    <div class="step-nav-actions">
+                        <button class="btn-prev" onclick="goToStep(1)">&larr; Step 1</button>
+                        <button class="btn-primary" id="btn-step2-asset" onclick="runActiveForecast()">🔮 Forecast Supermarket</button>
+                        <button class="btn-secondary" onclick="runScript('forecast_pv')">☀️ Forecast PV</button>
+                        <button class="btn-secondary" onclick="runScript('forecast_all')">🚀 Compare All</button>
+                        <button class="btn-next" onclick="goToStep(3)">Next: Day-Ahead MPC &rarr;</button>
                     </div>
-                    
-                    <div class="pipeline-results-layout">
-                        <!-- Sizing results output card -->
-                        <div class="results-summary-card" id="pipeline-results-summary">
-                            <h3>Sizing Optimization Results</h3>
-                            <div class="results-grid">
-                                <div class="result-metric">
-                                    <span class="metric-label">Optimal Battery Capacity</span>
-                                    <span class="metric-val" id="metric-capacity">-- kWh</span>
-                                </div>
-                                <div class="result-metric">
-                                    <span class="metric-label">Optimal Rated Power</span>
-                                    <span class="metric-val" id="metric-power">-- kW</span>
-                                </div>
-                                <div class="result-metric">
-                                    <span class="metric-label">Total Annualized Cost (CAPEX + OPEX)</span>
-                                    <span class="metric-val" id="metric-cost">-- €</span>
-                                </div>
-                            </div>
-                            <div class="results-desc">
-                                <p>Sourced from the dynamic real-time electricity tariff with the RTE market prices, including Accise sur l'électricité and TURPE network fees.</p>
-                            </div>
-                        </div>
-                        
-                        <!-- Pipeline Log Terminal -->
-                        <div class="pipeline-terminal">
-                            <div class="terminal-header">
-                                <span>Pipeline Logs</span>
-                                <button class="btn-copy" onclick="copyLogs('pipeline')">Copy Logs</button>
-                            </div>
-                            <div class="console-log full-height" id="log-pipeline">
-                                <pre>Pipeline logs will appear here in real time...</pre>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Pipeline Plots Gallery Carousel -->
-                    <div class="plots-gallery">
-                        <h3>Generated Visualizations</h3>
-                        <div class="gallery-tabs">
-                            <button class="gallery-tab active" onclick="switchGallery('pv')">PV Clean</button>
-                            <button class="gallery-tab" onclick="switchGallery('con')">Consumption Clean</button>
-                            <button class="gallery-tab" onclick="switchGallery('battery')">Sizing (Supermarket Only)</button>
-                            <button class="gallery-tab" onclick="switchGallery('battery_ev')">⚡ Sizing (EV Chargers Only)</button>
-                            <button class="gallery-tab" onclick="switchGallery('battery_caltech')">🎓 Sizing (Caltech EV Only)</button>
-                        </div>
-                        <div class="gallery-content">
-                            <div class="gallery-img-container" id="gallery-pv">
-                                <img src="" alt="PV Cleaner Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Run the pipeline to build this chart.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="gallery-con">
-                                <img src="" alt="Consumption Cleaner Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Run the pipeline to build this chart.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="gallery-battery">
-                                <img src="" alt="Optimizer Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Run the optimizer to build this chart.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="gallery-battery_ev">
-                                <img src="" alt="EV Optimizer Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Run the EV optimizer to build this chart.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="gallery-battery_caltech">
-                                <img src="" alt="Caltech EV Optimizer Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Run the Caltech EV optimizer to build this chart.</div>
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
-            </section>
 
-            <!-- TAB 3: FORECASTING STUDIO -->
-            <section id="tab-forecasting" class="tab-panel">
-                <div class="pipeline-run-box">
-                    <div class="run-header">
-                        <div>
-                            <h2>Microgrid Forecasting Studio</h2>
-                            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">
-                                24-Hour ahead multi-step machine learning forecasting (LightGBM vs. XGBoost) across generation and demand profiles.
-                            </p>
-                        </div>
-                        <div style="display: flex; gap: 8px;">
-                            <button class="btn-large btn-caltech" id="btn-run-all-forecast" onclick="runScript('forecast_all')">
-                                🚀 Run All Forecasters & Compare
-                            </button>
-                            <button class="btn-large" style="background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);" id="btn-run-tuning" onclick="runScript('forecaster_tuning')">
-                                🎯 Run Optuna Hyperparameter Sweep
-                            </button>
+                <!-- Forecast Scorecard Table -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>7-Day Benchmark Scorecard (Active Case Highlighted)</h3>
+                        <button class="btn-ghost-sm" onclick="loadForecastMetrics()">↻ Refresh</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="forecast-metrics-table">
+                            <thead>
+                                <tr>
+                                    <th>Asset Target</th>
+                                    <th>Best Model</th>
+                                    <th>R&sup2; Score</th>
+                                    <th>MAE</th>
+                                    <th>RMSE</th>
+                                    <th>WAPE (%)</th>
+                                    <th>Bias (%)</th>
+                                    <th>Predictability</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="8" class="muted-cell">Loading forecast metrics...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Forecast Graphs -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>Forecast Visualizations</h3>
+                        <div class="sub-tabs" id="s2-viz-tabs">
+                            <button class="sub-tab active" data-viz="asset" onclick="switchStep2Viz('asset')">📈 Active Case Forecast</button>
+                            <button class="sub-tab" data-viz="pv" onclick="switchStep2Viz('pv')">☀️ Solar PV Forecast</button>
+                            <button class="sub-tab" data-viz="scorecard" onclick="switchStep2Viz('scorecard')">📊 4-Target Scorecard</button>
+                            <button class="sub-tab" data-viz="tuning" onclick="switchStep2Viz('tuning')">🎯 Optuna Tuning</button>
                         </div>
                     </div>
+                    <div class="viz-stage">
+                        <img id="s2-plot-img" src="" alt="Forecast Plot" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Plot not generated yet. Run the forecaster above.</div>
+                    </div>
+                </div>
 
-                    <!-- Action Bar for Individual Targets -->
-                    <div class="forecast-action-bar">
-                        <span class="forecast-bar-label">Individual Asset Forecasters:</span>
-                        <div class="forecast-buttons-row">
-                            <button class="btn-forecast btn-pv" onclick="runScript('forecast_pv')">☀️ Forecast PV</button>
-                            <button class="btn-forecast btn-con" onclick="runScript('forecast_con')">🏢 Forecast Supermarket</button>
-                            <button class="btn-forecast btn-ev" onclick="runScript('forecast_ev')">⚡ Forecast Lidl EV</button>
-                            <button class="btn-forecast btn-caltech" onclick="runScript('forecast_caltech')">🎓 Forecast Caltech EV</button>
+                <!-- Advanced Optuna Drawer (Collapsed by default) -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('tuning-drawer')">
+                        <span>🎯 Advanced: Optuna Hyperparameter Tuning Comparison</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); runScript('forecaster_tuning')">Run Optuna Sweep</button>
+                            <span class="arrow">▼</span>
                         </div>
                     </div>
-
-                    <!-- Metrics Scorecard Table -->
-                    <div class="forecast-scorecard-card">
-                        <div class="scorecard-header-row">
-                            <h3>Predictability & Model Evaluation Scorecard (7-Day Operational Horizon)</h3>
-                            <button class="btn-copy" onclick="loadForecastMetrics()">↻ Refresh Metrics</button>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="forecast-table" id="forecast-metrics-table">
+                    <div class="console-log collapsed" id="tuning-drawer" style="max-height: none;">
+                        <div class="table-responsive" style="padding: 12px;">
+                            <table class="data-table" id="tuning-metrics-table">
                                 <thead>
                                     <tr>
-                                        <th>Asset Target</th>
-                                        <th>Best Model</th>
-                                        <th>R² Score</th>
-                                        <th>MAE</th>
-                                        <th>RMSE</th>
-                                        <th>WAPE (%)</th>
-                                        <th>Energy Bias (%)</th>
-                                        <th>Predictability Level</th>
+                                        <th>Asset</th><th>Model</th><th>Default R&sup2;</th><th>Tuned R&sup2;</th>
+                                        <th>&Delta; R&sup2;</th><th>Default MAE</th><th>Tuned MAE</th><th>Improvement</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    <tr><td colspan="8" style="text-align:center; color: var(--text-muted);">Loading benchmark metrics...</td></tr>
-                                </tbody>
+                                <tbody><tr><td colspan="8" class="muted-cell">Loading tuning data...</td></tr></tbody>
                             </table>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Hyperparameter Optimization Scorecard Table -->
-                    <div class="forecast-scorecard-card" style="margin-top: 20px;">
-                        <div class="scorecard-header-row">
-                            <h3>🎯 Hyperparameter Optimization Benchmark (Default vs. Optuna Tuned Models)</h3>
-                            <button class="btn-copy" onclick="loadTuningMetrics()">↻ Refresh Tuning</button>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="forecast-table" id="tuning-metrics-table">
-                                <thead>
-                                    <tr>
-                                        <th>Asset Target</th>
-                                        <th>Model</th>
-                                        <th>Default R²</th>
-                                        <th>Tuned R²</th>
-                                        <th>Δ R²</th>
-                                        <th>Default MAE</th>
-                                        <th>Tuned MAE</th>
-                                        <th>MAE Improvement</th>
-                                        <th>Tuned WAPE</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr><td colspan="9" style="text-align:center; color: var(--text-muted);">Loading hyperparameter tuning comparison...</td></tr>
-                                </tbody>
-                            </table>
+                <!-- Collapsible Console -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('log-step2')">
+                        <span>Step 2 Execution Logs (Forecasting Engine)</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); copyLogs('step2')">Copy</button>
+                            <span class="arrow">▼</span>
                         </div>
                     </div>
-
-                    <!-- Forecast Plots Gallery -->
-                    <div class="plots-gallery">
-                        <h3>Forecast & Hyperparameter Visualizations</h3>
-                        <div class="gallery-tabs" id="forecast-gallery-tabs">
-                            <button class="gallery-tab active" onclick="switchForecastGallery('scorecard')">📊 4-Target Scorecard</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('tuning')">🎯 Tuning Dashboard</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('pv')">☀️ Solar PV</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('con')">🏢 Supermarket (CON)</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('ev')">⚡ Lidl EV</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('caltech')">🎓 Caltech EV</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('tuning_pv')">🎯 PV Overlay</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('tuning_con')">🎯 Supermarket Overlay</button>
-                            <button class="gallery-tab" onclick="switchForecastGallery('tuning_caltech')">🎯 Caltech Overlay</button>
-                        </div>
-                        <div class="gallery-content">
-                            <div class="gallery-img-container" id="fgallery-scorecard">
-                                <img src="/api/plots/forecast_scorecard.png" alt="Forecasting Scorecard" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run All Forecasters' to build this scorecard.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-tuning">
-                                <img src="/api/plots/tuning_comparison_dashboard.png" alt="Tuning Dashboard" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Optuna Hyperparameter Sweep' to build this dashboard.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-pv">
-                                <img src="/api/plots/forecast_pv.png" alt="PV Forecast Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-con">
-                                <img src="/api/plots/forecast_con.png" alt="Supermarket Forecast Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-ev">
-                                <img src="/api/plots/forecast_ev.png" alt="Lidl EV Forecast Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-caltech">
-                                <img src="/api/plots/forecast_caltech.png" alt="Caltech EV Forecast Plot" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-tuning_pv">
-                                <img src="/api/plots/tuning_overlay_pv.png" alt="PV Tuning Overlay" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-tuning_con">
-                                <img src="/api/plots/tuning_overlay_con.png" alt="Supermarket Tuning Overlay" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="fgallery-tuning_caltech">
-                                <img src="/api/plots/tuning_overlay_caltech.png" alt="Caltech EV Tuning Overlay" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet.</div>
-                            </div>
-                        </div>
+                    <div class="console-log collapsed" id="log-step2">
+                        <pre>Forecasting logs will appear here...</pre>
                     </div>
-
-                    <!-- Forecast Log Terminal -->
-                    <div class="pipeline-terminal">
-                        <div class="terminal-header">
-                            <span>Forecasting Execution Logs</span>
-                            <button class="btn-copy" onclick="copyLogs('forecast')">Copy Logs</button>
-                        </div>
-                        <div class="console-log full-height" id="log-forecast">
-                            <pre>Forecasting engine logs will appear here in real time...</pre>
-                        </div>
-                    </div>
-
                 </div>
             </section>
 
-            <!-- TAB 4: MPC CONTROLLER -->
-            <section id="tab-mpc" class="tab-panel">
-                <div class="pipeline-run-box">
-                    <div class="run-header">
-                        <div>
-                            <h2>Non-Linear Model Predictive Control (MPC)</h2>
-                            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">
-                                24-Hour lookahead operational dispatch (IPOPT NLP) incorporating dynamic calendar (C_SoC) & 4th-degree cyclic (C_DoD) degradation wear models and real-time forecast error compensation.
-                            </p>
+            <!-- ================================================================ -->
+            <!-- STEP 3: DAY-AHEAD MPC OPTIMIZER                                  -->
+            <!-- ================================================================ -->
+            <section id="step-panel-3" class="step-panel">
+                <div class="step-header-bar">
+                    <div class="step-title-group">
+                        <span class="step-kicker">STEP 03 OF 06 &mdash; DAY-AHEAD DISPATCH</span>
+                        <h2>Model Predictive Control (MPC) &mdash; <span class="active-case-name">Supermarket Facility</span></h2>
+                        <p>96-step (24h) IPOPT non-linear optimizer incorporating calendar (<i>C</i><sub>SoC</sub>) &amp; 4th-degree cyclic DoD (<i>C</i><sub>DoD</sub>) battery wear and strict zero grid re-injection.</p>
+                    </div>
+                    <div class="step-nav-actions">
+                        <button class="btn-prev" onclick="goToStep(2)">&larr; Step 2</button>
+                        <button class="btn-primary" id="btn-step3-mpc" onclick="runActiveMPC()">🎯 Run Supermarket MPC</button>
+                        <button class="btn-secondary" onclick="toggleCompare('s3-compare-panel')">📊 Compare 3 Cases</button>
+                        <button class="btn-next" onclick="goToStep(4)">Next: Real-Time Ctrl &rarr;</button>
+                    </div>
+                </div>
+
+                <!-- Active Case MPC KPIs -->
+                <div class="kpi-grid kpi-grid-6">
+                    <div class="kpi-card"><span class="kpi-label">Installed Sizing</span><span class="kpi-value" id="s3-sizing">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">24h Grid Import</span><span class="kpi-value" id="s3-grid-energy">-- kWh</span></div>
+                    <div class="kpi-card"><span class="kpi-label">24h Grid Cost</span><span class="kpi-value val-amber" id="s3-grid-cost">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Battery Wear Cost</span><span class="kpi-value val-red" id="s3-deg-cost">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Mean Forecast Error</span><span class="kpi-value val-cyan" id="s3-error">-- kW</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Interval Regimes</span><span class="kpi-value small-val" id="s3-cases">--</span></div>
+                </div>
+
+                <!-- Optional 3-Case Comparison Table -->
+                <div class="viz-card hidden" id="s3-compare-panel">
+                    <div class="viz-card-header"><h3>3-Case MPC Side-by-Side Comparison</h3></div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="s3-compare-table">
+                            <thead>
+                                <tr><th>Case</th><th>Date</th><th>Sizing</th><th>Grid Import</th><th>Grid Cost</th><th>Degradation</th><th>Mean P_Error</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- MPC Schedule Graph -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>24-Hour MPC Dispatch &amp; Forecast Mismatch Schedule (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <button class="btn-ghost-sm" onclick="loadMPCMetrics()">↻ Refresh</button>
+                    </div>
+                    <div class="viz-stage">
+                        <img id="s3-plot-img" src="" alt="MPC Dispatch Schedule" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Plot not generated yet. Click Run MPC above.</div>
+                    </div>
+                </div>
+
+                <!-- Collapsible Console -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('log-step3')">
+                        <span>Step 3 Execution Logs (IPOPT MPC Solver)</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); copyLogs('step3')">Copy</button>
+                            <span class="arrow">▼</span>
                         </div>
                     </div>
-
-                    
-                    <!-- 24-Hour Evaluation Date Picker & Preset Case Selector -->
-                    <div class="forecast-action-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 12px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(56, 189, 248, 0.3);">
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
-                            <span class="forecast-bar-label" style="color: #38bdf8; font-weight: 700;">📅 24h Simulation Day (96 Steps):</span>
-                            <select id="mpc-date-preset" class="sim-date-preset" onchange="onPresetDateChange(this.value)" style="background: #0f172a; color: #f8fafc; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 7px 11px; font-family: inherit; font-size: 0.83rem; font-weight: 600; cursor: pointer; flex: 1; min-width: 320px;">
-                                <option value="2024-10-24">🌟 2024-10-24 (Thu, Test Set) — Sunny Showcase Day [PV: 103.2 kW | Supermarket: 97.6 kW | Lidl EV: 38.4 kW | Caltech EV: 60.2 kW]</option>
-                                <option value="2024-10-05">☀️ 2024-10-05 (Sat, Test Set) — Max PV Energy in Oct-Dec Test [PV: 108.0 kW (443.2 kWh) | Supermarket: 95.2 kW | Lidl EV: 14.0 kW | Caltech EV: 56.5 kW]</option>
-                                <option value="2024-10-01">📅 2024-10-01 (Tue, Test Set) — Test Split Start Day [PV: 74.4 kW | Supermarket: 98.8 kW | Lidl EV: 7.2 kW | Caltech EV: 11.0 kW]</option>
-                                <option value="2024-07-30">🔥 2024-07-30 (Tue, Summer Val) — Absolute Max Registered PV (132.0 kW) [PV: 132.0 kW | Supermarket: 91.6 kW | Lidl EV: 14.4 kW | Caltech EV: 20.1 kW]</option>
-                                <option value="2024-08-22">⚡ 2024-08-22 (Thu, Summer Val) — High Summer PV + High EV [PV: 129.2 kW | Supermarket: 92.8 kW | Lidl EV: 31.2 kW | Caltech EV: 67.5 kW]</option>
-                                <option value="2024-11-01">🎓 2024-11-01 (Fri, Test Set) — Caltech High Energy Day [PV: 31.2 kW | Supermarket: 97.2 kW | Lidl EV: 12.4 kW | Caltech EV: 62.6 kW]</option>
-                                <option value="2024-11-11">🚗 2024-11-11 (Mon, Test Set) — High EV Fleet Day (Lidl &amp; Caltech) [PV: 44.8 kW | Supermarket: 99.2 kW | Lidl EV: 49.6 kW | Caltech EV: 78.0 kW]</option>
-                                <option value="2024-12-07">🏆 2024-12-07 (Sat, Test Set) — Caltech Absolute Max EV Peak [PV: 52.4 kW | Supermarket: 110.4 kW | Lidl EV: 30.4 kW | Caltech EV: 81.5 kW]</option>
-                                <option value="2024-10-26">☀️ 2024-10-26 (Sat, Test Set) — Balanced Autumn PV + EV [PV: 58.0 kW | Supermarket: 95.2 kW | Lidl EV: 19.6 kW | Caltech EV: 58.9 kW]</option>
-                                <option value="custom">✏️ Custom Date (Select in Calendar Picker &rarr;)</option>
-                            </select>
-                            <div style="display: flex; align-items: center; gap: 6px;">
-                                <span style="font-size: 0.78rem; color: var(--text-muted);">Custom Date:</span>
-                                <input type="date" id="mpc-date-input" class="sim-date-input" value="2024-10-24" min="2022-01-08" max="2024-12-30" onchange="onCustomDateInputChange(this.value)" style="background: #0f172a; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 6px 10px; font-family: inherit; font-size: 0.83rem; font-weight: 600;">
-                            </div>
-                        </div>
-                        <div class="sim-date-info-banner" style="width: 100%; font-size: 0.78rem; color: #94a3b8; border-top: 1px solid rgba(148, 163, 184, 0.15); padding-top: 6px;">
-                            <strong>Active 24h Window:</strong> <code style="color: #38bdf8;">2024-10-24</code> (96 steps &times; 15 min) &mdash; <strong>Splits:</strong> Train <code>&lt; 2024-01-01</code> | Val <code>2024-01 to 2024-09</code> | Test <code>&ge; 2024-10-01</code> (Caltech 2022: Train <code>&lt; 2022-09-01</code>, Test <code>&ge; 2022-11-01</code>).
-                        </div>
+                    <div class="console-log collapsed" id="log-step3">
+                        <pre>MPC solver logs will appear here...</pre>
                     </div>
-
-                    <!-- Action Bar for Individual MPC Instances -->
-                    <div class="forecast-action-bar">
-                        <span class="forecast-bar-label">Execute Operational MPC:</span>
-                        <div class="forecast-buttons-row">
-                            <button class="btn-mpc btn-mpc-supermarket" onclick="runScript('mpc_supermarket')">🏢 Run Supermarket MPC</button>
-                            <button class="btn-mpc btn-mpc-ev" onclick="runScript('mpc_ev')">⚡ Run Lidl EV MPC</button>
-                            <button class="btn-mpc btn-mpc-caltech" onclick="runScript('mpc_caltech')">🎓 Run Caltech Campus MPC</button>
-                            <button class="btn-copy" style="margin-left: auto;" onclick="loadMPCMetrics()">↻ Refresh Metrics</button>
-                        </div>
-                    </div>
-
-                    <!-- 3 Discriminated Microgrid Assets Overview Grid -->
-                    <div class="mpc-grid" id="mpc-summary-cards">
-                        <!-- Card 1: Supermarket -->
-                        <div class="mpc-card" id="mpc-card-supermarket">
-                            <div class="mpc-card-header">
-                                <h4>🏢 Supermarket Facility</h4>
-                                <span class="status-badge idle">Loaded</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Installed Sizing:</span>
-                                    <span class="mpc-stat-val" id="mpc-supermarket-sizing">264.46 kWh / 69.31 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h Grid Energy:</span>
-                                    <span class="mpc-stat-val" id="mpc-supermarket-grid-energy">479.64 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h Grid Cost:</span>
-                                    <span class="mpc-stat-val val-amber" id="mpc-supermarket-grid-cost">EUR 41.39</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Battery Degradation:</span>
-                                    <span class="mpc-stat-val val-red" id="mpc-supermarket-deg-cost">EUR 12.1144</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Mean P_Error:</span>
-                                    <span class="mpc-stat-val val-green" id="mpc-supermarket-error">+7.67 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Real-Time Cases:</span>
-                                    <span class="mpc-stat-val" id="mpc-supermarket-cases" style="font-size: 0.75rem;">74 Surplus / 22 Deficit</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 2: Lidl EV -->
-                        <div class="mpc-card" id="mpc-card-ev">
-                            <div class="mpc-card-header">
-                                <h4>⚡ Lidl Commercial EV</h4>
-                                <span class="status-badge idle">Loaded</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Installed Sizing:</span>
-                                    <span class="mpc-stat-val" id="mpc-ev-sizing">1.29 kWh / 0.65 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h Grid Energy:</span>
-                                    <span class="mpc-stat-val" id="mpc-ev-grid-energy">25.34 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h Grid Cost:</span>
-                                    <span class="mpc-stat-val val-amber" id="mpc-ev-grid-cost">EUR 3.06</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Battery Degradation:</span>
-                                    <span class="mpc-stat-val val-red" id="mpc-ev-deg-cost">EUR 0.0563</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Mean P_Error:</span>
-                                    <span class="mpc-stat-val val-green" id="mpc-ev-error">+0.18 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Real-Time Cases:</span>
-                                    <span class="mpc-stat-val" id="mpc-ev-cases" style="font-size: 0.75rem;">59 Surplus / 37 Deficit</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 3: Caltech EV -->
-                        <div class="mpc-card" id="mpc-card-caltech">
-                            <div class="mpc-card-header">
-                                <h4>🎓 Caltech Campus Fleet</h4>
-                                <span class="status-badge idle">Loaded</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Installed Sizing:</span>
-                                    <span class="mpc-stat-val" id="mpc-caltech-sizing">31.36 kWh / 14.07 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h Grid Energy:</span>
-                                    <span class="mpc-stat-val" id="mpc-caltech-grid-energy">43.32 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h Grid Cost:</span>
-                                    <span class="mpc-stat-val val-amber" id="mpc-caltech-grid-cost">EUR 3.85</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Battery Degradation:</span>
-                                    <span class="mpc-stat-val val-red" id="mpc-caltech-deg-cost">EUR 1.8242</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Mean P_Error:</span>
-                                    <span class="mpc-stat-val val-green" id="mpc-caltech-error">-5.64 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Real-Time Cases:</span>
-                                    <span class="mpc-stat-val" id="mpc-caltech-cases" style="font-size: 0.75rem;">45 Surplus / 51 Deficit</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- MPC Visualizations Gallery -->
-                    <div class="plots-gallery">
-                        <h3>MPC Dispatch & Real-Time Forecast Mismatch Schedules</h3>
-                        <div class="gallery-tabs" id="mpc-gallery-tabs">
-                            <button class="gallery-tab active" onclick="switchMPCGallery('supermarket')">🏢 Supermarket Schedule</button>
-                            <button class="gallery-tab" onclick="switchMPCGallery('ev')">⚡ Lidl EV Schedule</button>
-                            <button class="gallery-tab" onclick="switchMPCGallery('caltech')">🎓 Caltech Campus Schedule</button>
-                        </div>
-                        <div class="gallery-content">
-                            <div class="gallery-img-container" id="mpcgallery-supermarket">
-                                <img src="/api/plots/mpc_schedule_supermarket.png" alt="Supermarket MPC Schedule" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Supermarket MPC'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="mpcgallery-ev">
-                                <img src="/api/plots/mpc_schedule_ev.png" alt="Lidl EV MPC Schedule" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Lidl EV MPC'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="mpcgallery-caltech">
-                                <img src="/api/plots/mpc_schedule_caltech_ev.png" alt="Caltech EV MPC Schedule" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Caltech Campus MPC'.</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- MPC Log Terminal -->
-                    <div class="pipeline-terminal">
-                        <div class="terminal-header">
-                            <span>MPC Execution & IPOPT Solver Logs</span>
-                            <button class="btn-copy" onclick="copyLogs('mpc')">Copy Logs</button>
-                        </div>
-                        <div class="console-log full-height" id="log-mpc">
-                            <pre>MPC optimizer logs and solver progress will appear here in real time...</pre>
-                        </div>
-                    </div>
-
                 </div>
             </section>
 
-            <!-- TAB 5: REAL-TIME CONTROLLER -->
-            <section id="tab-rt" class="tab-panel">
-                <div class="pipeline-run-box">
-                    <div class="run-header">
-                        <div>
-                            <h2>⚡ 24-Hour Real-Time Secondary Microgrid Controller (96 Steps)</h2>
-                            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">
-                                Unified 24-Hour closed-loop operational compensation (96 intervals of 15 min, Deadband &plusmn;0.5 kW, 3-state history filtering, anti-chattering persistence, physical headroom allocation, inverter ramp limiting). Strict zero grid re-injection ($P^{grid} \ge 0$) and perfect DC bus balance.
-                            </p>
-                        </div>
+            <!-- ================================================================ -->
+            <!-- STEP 4: REAL-TIME SECONDARY CONTROLLER                           -->
+            <!-- ================================================================ -->
+            <section id="step-panel-4" class="step-panel">
+                <div class="step-header-bar">
+                    <div class="step-title-group">
+                        <span class="step-kicker">STEP 04 OF 06 &mdash; REAL-TIME COMPENSATION</span>
+                        <h2>4-Layer Real-Time Controller &mdash; <span class="active-case-name">Supermarket Facility</span></h2>
+                        <p>Closed-loop secondary correction (Deadband &plusmn;0.5 kW, 3-state history filter, physical headroom allocation, inverter ramp limits) guaranteeing exact DC bus balance &amp; <i>P</i><sub>grid</sub> &ge; 0.</p>
                     </div>
-
-                    
-                    <!-- 24-Hour Evaluation Date Picker & Preset Case Selector -->
-                    <div class="forecast-action-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 12px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(56, 189, 248, 0.3);">
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
-                            <span class="forecast-bar-label" style="color: #38bdf8; font-weight: 700;">📅 24h Simulation Day (96 Steps):</span>
-                            <select id="rt-date-preset" class="sim-date-preset" onchange="onPresetDateChange(this.value)" style="background: #0f172a; color: #f8fafc; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 7px 11px; font-family: inherit; font-size: 0.83rem; font-weight: 600; cursor: pointer; flex: 1; min-width: 320px;">
-                                <option value="2024-10-24">🌟 2024-10-24 (Thu, Test Set) — Sunny Showcase Day [PV: 103.2 kW | Supermarket: 97.6 kW | Lidl EV: 38.4 kW | Caltech EV: 60.2 kW]</option>
-                                <option value="2024-10-05">☀️ 2024-10-05 (Sat, Test Set) — Max PV Energy in Oct-Dec Test [PV: 108.0 kW (443.2 kWh) | Supermarket: 95.2 kW | Lidl EV: 14.0 kW | Caltech EV: 56.5 kW]</option>
-                                <option value="2024-10-01">📅 2024-10-01 (Tue, Test Set) — Test Split Start Day [PV: 74.4 kW | Supermarket: 98.8 kW | Lidl EV: 7.2 kW | Caltech EV: 11.0 kW]</option>
-                                <option value="2024-07-30">🔥 2024-07-30 (Tue, Summer Val) — Absolute Max Registered PV (132.0 kW) [PV: 132.0 kW | Supermarket: 91.6 kW | Lidl EV: 14.4 kW | Caltech EV: 20.1 kW]</option>
-                                <option value="2024-08-22">⚡ 2024-08-22 (Thu, Summer Val) — High Summer PV + High EV [PV: 129.2 kW | Supermarket: 92.8 kW | Lidl EV: 31.2 kW | Caltech EV: 67.5 kW]</option>
-                                <option value="2024-11-01">🎓 2024-11-01 (Fri, Test Set) — Caltech High Energy Day [PV: 31.2 kW | Supermarket: 97.2 kW | Lidl EV: 12.4 kW | Caltech EV: 62.6 kW]</option>
-                                <option value="2024-11-11">🚗 2024-11-11 (Mon, Test Set) — High EV Fleet Day (Lidl &amp; Caltech) [PV: 44.8 kW | Supermarket: 99.2 kW | Lidl EV: 49.6 kW | Caltech EV: 78.0 kW]</option>
-                                <option value="2024-12-07">🏆 2024-12-07 (Sat, Test Set) — Caltech Absolute Max EV Peak [PV: 52.4 kW | Supermarket: 110.4 kW | Lidl EV: 30.4 kW | Caltech EV: 81.5 kW]</option>
-                                <option value="2024-10-26">☀️ 2024-10-26 (Sat, Test Set) — Balanced Autumn PV + EV [PV: 58.0 kW | Supermarket: 95.2 kW | Lidl EV: 19.6 kW | Caltech EV: 58.9 kW]</option>
-                                <option value="custom">✏️ Custom Date (Select in Calendar Picker &rarr;)</option>
-                            </select>
-                            <div style="display: flex; align-items: center; gap: 6px;">
-                                <span style="font-size: 0.78rem; color: var(--text-muted);">Custom Date:</span>
-                                <input type="date" id="rt-date-input" class="sim-date-input" value="2024-10-24" min="2022-01-08" max="2024-12-30" onchange="onCustomDateInputChange(this.value)" style="background: #0f172a; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 6px 10px; font-family: inherit; font-size: 0.83rem; font-weight: 600;">
-                            </div>
-                        </div>
-                        <div class="sim-date-info-banner" style="width: 100%; font-size: 0.78rem; color: #94a3b8; border-top: 1px solid rgba(148, 163, 184, 0.15); padding-top: 6px;">
-                            <strong>Active 24h Window:</strong> <code style="color: #38bdf8;">2024-10-24</code> (96 steps &times; 15 min) &mdash; <strong>Splits:</strong> Train <code>&lt; 2024-01-01</code> | Val <code>2024-01 to 2024-09</code> | Test <code>&ge; 2024-10-01</code> (Caltech 2022: Train <code>&lt; 2022-09-01</code>, Test <code>&ge; 2022-11-01</code>).
-                        </div>
+                    <div class="step-nav-actions">
+                        <button class="btn-prev" onclick="goToStep(3)">&larr; Step 3</button>
+                        <button class="btn-primary" id="btn-step4-rt" onclick="runActiveRT()">⚡ Run Supermarket RT</button>
+                        <button class="btn-secondary" onclick="runScript('rt_all')">🚀 Run All 3</button>
+                        <button class="btn-secondary" onclick="toggleCompare('s4-compare-panel')">📊 Compare 3 Cases</button>
+                        <button class="btn-next" onclick="goToStep(5)">Next: OpenDSS-G &rarr;</button>
                     </div>
-
-                    <!-- Action Bar for Individual RT Instances -->
-                    <div class="forecast-action-bar">
-                        <span class="forecast-bar-label">Execute Real-Time Controller:</span>
-                        <div class="forecast-buttons-row">
-                            <button class="btn-mpc btn-rt-supermarket" onclick="runScript('rt_supermarket')">🏢 Run Supermarket RT</button>
-                            <button class="btn-mpc btn-rt-ev" onclick="runScript('rt_ev')">⚡ Run Lidl EV RT</button>
-                            <button class="btn-mpc btn-rt-caltech" onclick="runScript('rt_caltech')">🎓 Run Caltech Campus RT</button>
-                            <button class="btn-primary" onclick="runScript('rt_all')" style="margin-left: 6px;">🚀 Run All RT</button>
-                            <button class="btn-copy" style="margin-left: auto;" onclick="loadRTMetrics()">↻ Refresh Metrics</button>
-                        </div>
-                    </div>
-
-                    <!-- 3 Discriminated Microgrid Assets RT Overview Grid -->
-                    <div class="mpc-grid" id="rt-summary-cards">
-                        <!-- Card 1: Supermarket -->
-                        <div class="mpc-card" id="rt-card-supermarket">
-                            <div class="mpc-card-header">
-                                <h4>🏢 Supermarket Facility</h4>
-                                <span class="status-badge idle">Loaded</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Installed Sizing:</span>
-                                    <span class="mpc-stat-val" id="rt-supermarket-sizing">264.46 kWh / 69.31 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h RT Grid Cost:</span>
-                                    <span class="mpc-stat-val val-amber" id="rt-supermarket-grid-cost">EUR 138.33</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">MPC Planned Cost:</span>
-                                    <span class="mpc-stat-val" id="rt-supermarket-mpc-cost" style="color: var(--text-muted);">EUR 126.68</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Battery Degradation:</span>
-                                    <span class="mpc-stat-val val-red" id="rt-supermarket-deg-cost">EUR 19.7314</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">PV Curtailed:</span>
-                                    <span class="mpc-stat-val" id="rt-supermarket-curt">95.40 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">DC Bus Balance:</span>
-                                    <span class="mpc-stat-val val-green" id="rt-supermarket-balance">0.000000 kW [PASSED]</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Interval Cases:</span>
-                                    <span class="mpc-stat-val" id="rt-supermarket-cases" style="font-size: 0.72rem;">48 Def / 135 Sur / 9 Deadband</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 2: Lidl EV -->
-                        <div class="mpc-card" id="rt-card-ev">
-                            <div class="mpc-card-header">
-                                <h4>⚡ Lidl Commercial EV</h4>
-                                <span class="status-badge idle">Loaded</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Installed Sizing:</span>
-                                    <span class="mpc-stat-val" id="rt-ev-sizing">1.29 kWh / 0.65 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h RT Grid Cost:</span>
-                                    <span class="mpc-stat-val val-amber" id="rt-ev-grid-cost">EUR 4.71</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">MPC Planned Cost:</span>
-                                    <span class="mpc-stat-val" id="rt-ev-mpc-cost" style="color: var(--text-muted);">EUR 7.28</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Battery Degradation:</span>
-                                    <span class="mpc-stat-val val-red" id="rt-ev-deg-cost">EUR 0.2689</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">PV Curtailed:</span>
-                                    <span class="mpc-stat-val" id="rt-ev-curt">454.54 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">DC Bus Balance:</span>
-                                    <span class="mpc-stat-val val-green" id="rt-ev-balance">0.000000 kW [PASSED]</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Interval Cases:</span>
-                                    <span class="mpc-stat-val" id="rt-ev-cases" style="font-size: 0.72rem;">85 Def / 78 Sur / 29 Deadband</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 3: Caltech EV -->
-                        <div class="mpc-card" id="rt-card-caltech">
-                            <div class="mpc-card-header">
-                                <h4>🎓 Caltech Campus Fleet</h4>
-                                <span class="status-badge idle">Loaded</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Installed Sizing:</span>
-                                    <span class="mpc-stat-val" id="rt-caltech-sizing">31.36 kWh / 14.07 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">24h RT Grid Cost:</span>
-                                    <span class="mpc-stat-val val-amber" id="rt-caltech-grid-cost">EUR 24.30</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">MPC Planned Cost:</span>
-                                    <span class="mpc-stat-val" id="rt-caltech-mpc-cost" style="color: var(--text-muted);">EUR 9.22</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Battery Degradation:</span>
-                                    <span class="mpc-stat-val val-red" id="rt-caltech-deg-cost">EUR 5.2075</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">PV Curtailed:</span>
-                                    <span class="mpc-stat-val" id="rt-caltech-curt">134.46 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">DC Bus Balance:</span>
-                                    <span class="mpc-stat-val val-green" id="rt-caltech-balance">0.000000 kW [PASSED]</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Interval Cases:</span>
-                                    <span class="mpc-stat-val" id="rt-caltech-cases" style="font-size: 0.72rem;">84 Def / 95 Sur / 13 Deadband</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- RT Visualizations Gallery -->
-                    <div class="plots-gallery">
-                        <h3>24-Hour Real-Time Closed-Loop Schedules & DC Bus Balance (5-Panel Analysis)</h3>
-                        <div class="gallery-tabs" id="rt-gallery-tabs">
-                            <button class="gallery-tab active" onclick="switchRTGallery('supermarket')">🏢 Supermarket 24h RT</button>
-                            <button class="gallery-tab" onclick="switchRTGallery('ev')">⚡ Lidl EV 24h RT</button>
-                            <button class="gallery-tab" onclick="switchRTGallery('caltech')">🎓 Caltech Campus 24h RT</button>
-                        </div>
-                        <div class="gallery-content">
-                            <div class="gallery-img-container" id="rtgallery-supermarket">
-                                <img src="/api/plots/rt_schedule_supermarket.png" alt="Supermarket RT Schedule" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Supermarket RT'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="rtgallery-ev">
-                                <img src="/api/plots/rt_schedule_ev.png" alt="Lidl EV RT Schedule" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Lidl EV RT'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="rtgallery-caltech">
-                                <img src="/api/plots/rt_schedule_caltech_ev.png" alt="Caltech EV RT Schedule" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Caltech Campus RT'.</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- RT Log Terminal -->
-                    <div class="pipeline-terminal">
-                        <div class="terminal-header">
-                            <span>Real-Time Controller Simulation Logs</span>
-                            <button class="btn-copy" onclick="copyLogs('rt')">Copy Logs</button>
-                        </div>
-                        <div class="console-log full-height" id="log-rt">
-                            <pre>Real-time controller compensation logs will appear here in real time...</pre>
-                        </div>
-                    </div>
-
                 </div>
-            </section>
-        
 
-            <!-- TAB 6: OPENDSS-G TIME-MODE DSTCP CONTROLLER -->
-            <section id="tab-opendss" class="tab-panel">
-                <div class="pipeline-run-box">
-                    <div class="run-header">
-                        <div>
-                            <h2>🔌 OpenDSS-G Time-Mode Co-Simulation (DSTCP Protocol)</h2>
-                            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">
-                                96-Step (15-min interval = 24h) AC Power Flow Co-Simulation over Direct Server TCP (<code>127.0.0.1:6345</code>). Enforces 3 &times; Delta M88H rating (<code>Pmpp = 210 kW, kVA = 210 kVA</code>), battery [20%, 90%] SoC dispatch, and active power curtailment via <code>%Pmpp</code> for strict zero grid re-injection (<code>P_grid &ge; 0</code>).
-                            </p>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <span id="dss-tcp-badge" class="status-badge idle" style="padding: 8px 14px; font-size: 0.8rem;">
-                                TCP 127.0.0.1:6345: Checking...
-                            </span>
+                <!-- Active Case RT KPIs -->
+                <div class="kpi-grid kpi-grid-6">
+                    <div class="kpi-card"><span class="kpi-label">24h RT Grid Cost</span><span class="kpi-value val-amber" id="s4-grid-cost">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">MPC Planned Cost</span><span class="kpi-value" id="s4-mpc-cost">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Battery Wear Cost</span><span class="kpi-value val-red" id="s4-deg-cost">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">PV Curtailed</span><span class="kpi-value val-cyan" id="s4-curt">-- kWh</span></div>
+                    <div class="kpi-card"><span class="kpi-label">DC Bus Balance</span><span class="kpi-value val-green" id="s4-balance">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Interval Cases</span><span class="kpi-value small-val" id="s4-cases">--</span></div>
+                </div>
+
+                <!-- Optional 3-Case RT Comparison -->
+                <div class="viz-card hidden" id="s4-compare-panel">
+                    <div class="viz-card-header"><h3>3-Case Real-Time Controller Comparison</h3></div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="s4-compare-table">
+                            <thead>
+                                <tr><th>Case</th><th>Date</th><th>RT Grid Cost</th><th>MPC Cost</th><th>Degradation</th><th>PV Curtailed</th><th>Max Residual</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- RT 5-Panel Graph -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>24-Hour Closed-Loop Real-Time Compensation (5-Panel Analysis &mdash; <span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <button class="btn-ghost-sm" onclick="loadRTMetrics()">↻ Refresh</button>
+                    </div>
+                    <div class="viz-stage">
+                        <img id="s4-plot-img" src="" alt="RT Schedule" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Plot not generated yet. Click Run RT above.</div>
+                    </div>
+                </div>
+
+                <!-- Collapsible Console -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('log-step4')">
+                        <span>Step 4 Execution Logs (Real-Time Secondary Controller)</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); copyLogs('step4')">Copy</button>
+                            <span class="arrow">▼</span>
                         </div>
                     </div>
-
-                    
-                    <!-- 24-Hour Evaluation Date Picker & Preset Case Selector -->
-                    <div class="forecast-action-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 12px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(56, 189, 248, 0.3);">
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
-                            <span class="forecast-bar-label" style="color: #38bdf8; font-weight: 700;">📅 24h Simulation Day (96 Steps):</span>
-                            <select id="dss-date-preset" class="sim-date-preset" onchange="onPresetDateChange(this.value)" style="background: #0f172a; color: #f8fafc; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 7px 11px; font-family: inherit; font-size: 0.83rem; font-weight: 600; cursor: pointer; flex: 1; min-width: 320px;">
-                                <option value="2024-10-24">🌟 2024-10-24 (Thu, Test Set) — Sunny Showcase Day [PV: 103.2 kW | Supermarket: 97.6 kW | Lidl EV: 38.4 kW | Caltech EV: 60.2 kW]</option>
-                                <option value="2024-10-05">☀️ 2024-10-05 (Sat, Test Set) — Max PV Energy in Oct-Dec Test [PV: 108.0 kW (443.2 kWh) | Supermarket: 95.2 kW | Lidl EV: 14.0 kW | Caltech EV: 56.5 kW]</option>
-                                <option value="2024-10-01">📅 2024-10-01 (Tue, Test Set) — Test Split Start Day [PV: 74.4 kW | Supermarket: 98.8 kW | Lidl EV: 7.2 kW | Caltech EV: 11.0 kW]</option>
-                                <option value="2024-07-30">🔥 2024-07-30 (Tue, Summer Val) — Absolute Max Registered PV (132.0 kW) [PV: 132.0 kW | Supermarket: 91.6 kW | Lidl EV: 14.4 kW | Caltech EV: 20.1 kW]</option>
-                                <option value="2024-08-22">⚡ 2024-08-22 (Thu, Summer Val) — High Summer PV + High EV [PV: 129.2 kW | Supermarket: 92.8 kW | Lidl EV: 31.2 kW | Caltech EV: 67.5 kW]</option>
-                                <option value="2024-11-01">🎓 2024-11-01 (Fri, Test Set) — Caltech High Energy Day [PV: 31.2 kW | Supermarket: 97.2 kW | Lidl EV: 12.4 kW | Caltech EV: 62.6 kW]</option>
-                                <option value="2024-11-11">🚗 2024-11-11 (Mon, Test Set) — High EV Fleet Day (Lidl &amp; Caltech) [PV: 44.8 kW | Supermarket: 99.2 kW | Lidl EV: 49.6 kW | Caltech EV: 78.0 kW]</option>
-                                <option value="2024-12-07">🏆 2024-12-07 (Sat, Test Set) — Caltech Absolute Max EV Peak [PV: 52.4 kW | Supermarket: 110.4 kW | Lidl EV: 30.4 kW | Caltech EV: 81.5 kW]</option>
-                                <option value="2024-10-26">☀️ 2024-10-26 (Sat, Test Set) — Balanced Autumn PV + EV [PV: 58.0 kW | Supermarket: 95.2 kW | Lidl EV: 19.6 kW | Caltech EV: 58.9 kW]</option>
-                                <option value="custom">✏️ Custom Date (Select in Calendar Picker &rarr;)</option>
-                            </select>
-                            <div style="display: flex; align-items: center; gap: 6px;">
-                                <span style="font-size: 0.78rem; color: var(--text-muted);">Custom Date:</span>
-                                <input type="date" id="dss-date-input" class="sim-date-input" value="2024-10-24" min="2022-01-08" max="2024-12-30" onchange="onCustomDateInputChange(this.value)" style="background: #0f172a; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 6px 10px; font-family: inherit; font-size: 0.83rem; font-weight: 600;">
-                            </div>
-                        </div>
-                        <div class="sim-date-info-banner" style="width: 100%; font-size: 0.78rem; color: #94a3b8; border-top: 1px solid rgba(148, 163, 184, 0.15); padding-top: 6px;">
-                            <strong>Active 24h Window:</strong> <code style="color: #38bdf8;">2024-10-24</code> (96 steps &times; 15 min) &mdash; <strong>Splits:</strong> Train <code>&lt; 2024-01-01</code> | Val <code>2024-01 to 2024-09</code> | Test <code>&ge; 2024-10-01</code> (Caltech 2022: Train <code>&lt; 2022-09-01</code>, Test <code>&ge; 2022-11-01</code>).
-                        </div>
+                    <div class="console-log collapsed" id="log-step4">
+                        <pre>Real-Time controller logs will appear here...</pre>
                     </div>
-
-                    <!-- Mode Selector (Mode A vs Mode B) & Execution Options -->
-                    <div class="forecast-action-bar" style="flex-wrap: wrap; gap: 14px; margin-bottom: 12px; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(6, 182, 212, 0.25);">
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <span class="forecast-bar-label" style="color: var(--neon-cyan); font-weight: 700;">1. Select Control Mode:</span>
-                            <select id="opendss-source-select" onchange="updateOpenDSSModeDescription()" style="background: #0f172a; color: #f8fafc; border: 1px solid rgba(6, 182, 212, 0.45); border-radius: 6px; padding: 8px 12px; font-family: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;">
-                                <option value="rt" selected>Mode B (RT Closed-Loop — Recommended) — OpenDSS-G LoadShape.dss &rarr; Sense &rarr; MPC + 4-Layer RT &rarr; Battery &amp; %Pmpp</option>
-                                <option value="mpc">Mode B (MPC Schedule) — OpenDSS-G LoadShape.dss + Day-Ahead MPC Schedule + %Pmpp Curtailment</option>
-                                <option value="loadshape">Mode A (Autonomous Local BMS) — OpenDSS-G LoadShape.dss + Local Greedy BMS (No MPC Lookahead)</option>
-                            </select>
-                        </div>
-
-                        <div style="display: flex; align-items: center; gap: 16px; margin-left: auto; font-size: 0.82rem; color: var(--text-muted);">
-                            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;" title="Skip sending 'compile Master.dss' over TCP if the circuit is already open in OpenDSS-G">
-                                <input type="checkbox" id="opendss-no-compile">
-                                <span>Use Currently Open Circuit (<code>--no-compile</code>)</span>
-                            </label>
-                            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;" title="Pop up interactive Matplotlib windows on desktop when finished">
-                                <input type="checkbox" id="opendss-show-plots">
-                                <span>Pop Up Desktop Plots (<code>--show-plots</code>)</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Dynamic Mode Explanation Banner -->
-                    <div id="opendss-mode-banner" style="background: rgba(6, 182, 212, 0.08); border-left: 3px solid var(--neon-cyan); padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 0.82rem; color: #cbd5e1;">
-                        <strong>Mode B — Closed-Loop Digital Twin (<code>rt</code>):</strong> Dynamically writes the selected date's actual 96-step PV &amp; Load profiles into OpenDSS-G's <code>LoadShape.dss</code>. At each 15-min step <i>k</i>, Python recovers the physical PV &amp; Load from OpenDSS-G, computes the 4-layer Real-Time compensation against the 24h Day-Ahead MPC schedule, and sends <strong>only</strong> the Battery (<code>%Charge/%Discharge</code>) and PV Curtailment (<code>%Pmpp</code>) commands back to OpenDSS-G.
-                    </div>
-
-                    <!-- Action Bar for Individual OpenDSS-G Cases -->
-                    <div class="forecast-action-bar">
-                        <span class="forecast-bar-label">2. Execute 96-Step DSTCP Simulation:</span>
-                        <div class="forecast-buttons-row">
-                            <button class="btn-mpc btn-dss-supermarket" onclick="runOpenDSS('opendss_supermarket')">🏢 Run Supermarket (146.5 kW)</button>
-                            <button class="btn-mpc btn-dss-ev" onclick="runOpenDSS('opendss_ev')">⚡ Run Lidl EV (110 kW)</button>
-                            <button class="btn-mpc btn-dss-caltech" onclick="runOpenDSS('opendss_caltech_ev')">🎓 Run Caltech EV (150 kW)</button>
-                            <button class="btn-primary" onclick="runOpenDSS('opendss_all')" style="margin-left: 6px;">🚀 Run All 3 Cases</button>
-                            <button class="btn-copy" style="margin-left: auto;" onclick="loadOpenDSSMetrics()">↻ Refresh Metrics</button>
-                        </div>
-                    </div>
-
-                    <!-- 3 Microgrid Cases OpenDSS-G Summary Cards -->
-                    <div class="mpc-grid" id="opendss-summary-cards">
-                        <!-- Card 1: Supermarket -->
-                        <div class="mpc-card" id="dss-card-supermarket">
-                            <div class="mpc-card-header">
-                                <h4>🏢 Supermarket Facility</h4>
-                                <span class="status-badge idle">Idle</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Nominal / Peak Load:</span>
-                                    <span class="mpc-stat-val" id="dss-supermarket-load">146.5 kW / 110.01 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Control Mode Source:</span>
-                                    <span class="mpc-stat-val" id="dss-supermarket-source" style="color: var(--neon-cyan);">Mode A (LOADSHAPE)</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Peak PV (Avail &rarr; Disp):</span>
-                                    <span class="mpc-stat-val" id="dss-supermarket-pv">210.00 &rarr; 121.76 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Curtailed PV Energy:</span>
-                                    <span class="mpc-stat-val val-amber" id="dss-supermarket-curt">1369.19 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Grid Imported Energy:</span>
-                                    <span class="mpc-stat-val" id="dss-supermarket-grid">468.25 kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Zero Re-Injection Check:</span>
-                                    <span class="mpc-stat-val val-green" id="dss-supermarket-pcc">Min PCC = -0.0007 kW [PASSED]</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Common Bus Voltage:</span>
-                                    <span class="mpc-stat-val" id="dss-supermarket-volt">[0.9911, 0.9987] pu</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 2: Lidl EV -->
-                        <div class="mpc-card" id="dss-card-ev">
-                            <div class="mpc-card-header">
-                                <h4>⚡ Lidl Commercial EV</h4>
-                                <span class="status-badge idle">Idle</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Nominal / Peak Load:</span>
-                                    <span class="mpc-stat-val" id="dss-ev-load">110.0 kW / 70.00 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Control Mode Source:</span>
-                                    <span class="mpc-stat-val" id="dss-ev-source" style="color: var(--neon-cyan);">--</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Peak PV (Avail &rarr; Disp):</span>
-                                    <span class="mpc-stat-val" id="dss-ev-pv">-- &rarr; -- kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Curtailed PV Energy:</span>
-                                    <span class="mpc-stat-val val-amber" id="dss-ev-curt">-- kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Grid Imported Energy:</span>
-                                    <span class="mpc-stat-val" id="dss-ev-grid">-- kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Zero Re-Injection Check:</span>
-                                    <span class="mpc-stat-val val-green" id="dss-ev-pcc">--</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Common Bus Voltage:</span>
-                                    <span class="mpc-stat-val" id="dss-ev-volt">[--, --] pu</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 3: Caltech EV -->
-                        <div class="mpc-card" id="dss-card-caltech">
-                            <div class="mpc-card-header">
-                                <h4>🎓 Caltech Campus Fleet</h4>
-                                <span class="status-badge idle">Idle</span>
-                            </div>
-                            <div class="mpc-stat-list">
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Nominal / Peak Load:</span>
-                                    <span class="mpc-stat-val" id="dss-caltech-load">150.0 kW / 88.80 kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Control Mode Source:</span>
-                                    <span class="mpc-stat-val" id="dss-caltech-source" style="color: var(--neon-cyan);">--</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Peak PV (Avail &rarr; Disp):</span>
-                                    <span class="mpc-stat-val" id="dss-caltech-pv">-- &rarr; -- kW</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Curtailed PV Energy:</span>
-                                    <span class="mpc-stat-val val-amber" id="dss-caltech-curt">-- kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Grid Imported Energy:</span>
-                                    <span class="mpc-stat-val" id="dss-caltech-grid">-- kWh</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Zero Re-Injection Check:</span>
-                                    <span class="mpc-stat-val val-green" id="dss-caltech-pcc">--</span>
-                                </div>
-                                <div class="mpc-stat-row">
-                                    <span class="mpc-stat-label">Common Bus Voltage:</span>
-                                    <span class="mpc-stat-val" id="dss-caltech-volt">[--, --] pu</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- OpenDSS-G Visualizations Gallery -->
-                    <div class="plots-gallery">
-                        <h3>OpenDSS-G 96-Step Time-Mode Visualizations (Classic 4-Figure &amp; Curtailment Dashboard)</h3>
-                        <div class="gallery-tabs" id="opendss-gallery-tabs">
-                            <button class="gallery-tab active" onclick="switchOpenDSSGallery('sm_classic')">🏢 Supermarket (4-Fig Classic)</button>
-                            <button class="gallery-tab" onclick="switchOpenDSSGallery('sm_dash')">🏢 Supermarket (%Pmpp Dashboard)</button>
-                            <button class="gallery-tab" onclick="switchOpenDSSGallery('ev_classic')">⚡ Lidl EV (4-Fig Classic)</button>
-                            <button class="gallery-tab" onclick="switchOpenDSSGallery('ev_dash')">⚡ Lidl EV (%Pmpp Dashboard)</button>
-                            <button class="gallery-tab" onclick="switchOpenDSSGallery('caltech_classic')">🎓 Caltech EV (4-Fig Classic)</button>
-                            <button class="gallery-tab" onclick="switchOpenDSSGallery('caltech_dash')">🎓 Caltech EV (%Pmpp Dashboard)</button>
-                        </div>
-                        <div class="gallery-content">
-                            <div class="gallery-img-container" id="dssgallery-sm_classic">
-                                <img src="/api/plots/dstcp_classic_4figs_supermarket.png" alt="Supermarket Classic 4-Fig" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Supermarket (146.5 kW)'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="dssgallery-sm_dash">
-                                <img src="/api/plots/dstcp_96step_supermarket.png" alt="Supermarket 96-Step Dashboard" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Supermarket (146.5 kW)'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="dssgallery-ev_classic">
-                                <img src="/api/plots/dstcp_classic_4figs_ev.png" alt="Lidl EV Classic 4-Fig" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Lidl EV (110 kW)'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="dssgallery-ev_dash">
-                                <img src="/api/plots/dstcp_96step_ev.png" alt="Lidl EV 96-Step Dashboard" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Lidl EV (110 kW)'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="dssgallery-caltech_classic">
-                                <img src="/api/plots/dstcp_classic_4figs_caltech_ev.png" alt="Caltech EV Classic 4-Fig" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Caltech EV (150 kW)'.</div>
-                            </div>
-                            <div class="gallery-img-container hidden" id="dssgallery-caltech_dash">
-                                <img src="/api/plots/dstcp_96step_caltech_ev.png" alt="Caltech EV 96-Step Dashboard" class="gallery-img" onerror="imgError(this)">
-                                <div class="img-placeholder">Plot not generated yet. Click 'Run Caltech EV (150 kW)'.</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- OpenDSS-G DSTCP Log Terminal -->
-                    <div class="pipeline-terminal">
-                        <div class="terminal-header">
-                            <span>OpenDSS-G DSTCP 96-Step Time-Mode Console Logs (Port 6345)</span>
-                            <button class="btn-copy" onclick="copyLogs('opendss')">Copy Logs</button>
-                        </div>
-                        <div class="console-log full-height" id="log-opendss">
-                            <pre>OpenDSS-G DSTCP step-by-step power flow and %Pmpp curtailment logs will appear here in real time...</pre>
-                        </div>
-                    </div>
-
                 </div>
             </section>
 
-        <footer class="app-footer">
-            <p>Antigravity Powered Battery Management & Optimization System | French Electricity Market (RTE API) Integration</p>
-        </footer>
+            <!-- ================================================================ -->
+            <!-- STEP 5: OPENDSS-G AC DIGITAL TWIN (DSTCP)                        -->
+            <!-- ================================================================ -->
+            <section id="step-panel-5" class="step-panel">
+                <div class="step-header-bar">
+                    <div class="step-title-group">
+                        <span class="step-kicker">STEP 05 OF 06 &mdash; AC GRID CO-SIMULATION</span>
+                        <h2>OpenDSS-G Digital Twin (DSTCP) &mdash; <span class="active-case-name">Supermarket Facility</span></h2>
+                        <p>96-step (192 &times; 7.5 min two-stage) AC power flow over TCP `127.0.0.1:6345` verifying bus voltages, active `%Pmpp` curtailment, and zero grid re-injection.</p>
+                    </div>
+                    <div class="step-nav-actions">
+                        <button class="btn-prev" onclick="goToStep(4)">&larr; Step 4</button>
+                        <button class="btn-secondary" id="btn-load-dss-case" onclick="loadCaseInOpenDSS()">📂 Load Case in OpenDSS-G</button>
+                        <button class="btn-primary" id="btn-step5-dss" onclick="runActiveOpenDSS()">🔌 Run Supermarket (96 Steps)</button>
+                        <button class="btn-next" onclick="goToStep(6)">Next: Pre-HIL Loopback &rarr;</button>
+                    </div>
+                </div>
+
+                <!-- OpenDSS Mode & Options Strip -->
+                <div class="inline-options-bar">
+                    <div class="opt-left">
+                        <span class="opt-label">Control Mode:</span>
+                        <select id="opendss-source-select" class="sim-select" onchange="updateOpenDSSModeDescription()">
+                            <option value="rt" selected>Mode B — RT Closed-Loop (Recommended: OpenDSS Sense &rarr; MPC + 4-Layer RT)</option>
+                            <option value="mpc">Mode B — Day-Ahead MPC Schedule + %Pmpp Curtailment</option>
+                            <option value="loadshape">Mode A — Autonomous Local Greedy BMS (No MPC)</option>
+                        </select>
+                    </div>
+                    <div class="opt-right">
+                        <label class="inline-check"><input type="checkbox" id="opendss-no-compile"><span>Skip Compile (`--no-compile`)</span></label>
+                        <label class="inline-check"><input type="checkbox" id="opendss-show-plots"><span>Desktop Pop-Up Plots</span></label>
+                        <button class="btn-ghost-sm" onclick="toggleCompare('s5-compare-panel')">📊 Compare 3 Cases</button>
+                    </div>
+                </div>
+                <div class="info-callout" id="opendss-mode-banner">
+                    <strong>Mode B (RT Closed-Loop):</strong> Writes the selected day's 96-step PV &amp; Load profiles into OpenDSS-G `LoadShape.dss`, probes uncurtailed values at `+7.5m`, computes 4-layer RT compensation against MPC, and dispatches Battery &amp; `%Pmpp` commands at `+15m`.
+                </div>
+                <div class="toast-inline hidden" id="dss-load-feedback"></div>
+
+                <!-- Active Case OpenDSS KPIs -->
+                <div class="kpi-grid kpi-grid-6">
+                    <div class="kpi-card"><span class="kpi-label">Nominal / Peak Load</span><span class="kpi-value" id="s5-load">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Control Mode / Date</span><span class="kpi-value small-val val-cyan" id="s5-source">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Peak PV (Avail &rarr; Disp)</span><span class="kpi-value" id="s5-pv">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Curtailed / Grid Import</span><span class="kpi-value val-amber" id="s5-energy">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Zero Re-Injection Check</span><span class="kpi-value val-green" id="s5-pcc">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Common Bus Voltage</span><span class="kpi-value" id="s5-volt">-- pu</span></div>
+                </div>
+
+                <!-- Optional 3-Case OpenDSS Comparison -->
+                <div class="viz-card hidden" id="s5-compare-panel">
+                    <div class="viz-card-header"><h3>3-Case OpenDSS-G Verification Comparison</h3></div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="s5-compare-table">
+                            <thead>
+                                <tr><th>Case</th><th>Date</th><th>Mode</th><th>Peak PV Disp.</th><th>Curtailed</th><th>Grid Import</th><th>Min PCC</th><th>V_common (pu)</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- OpenDSS Graphs -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>OpenDSS-G AC Power Flow Visualizations (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <div class="sub-tabs" id="s5-viz-tabs">
+                            <button class="sub-tab active" data-viz="dash" onclick="switchStep5Viz('dash')">📊 96-Step Curtailment Dashboard</button>
+                            <button class="sub-tab" data-viz="classic" onclick="switchStep5Viz('classic')">⚡ Classic 4-Figure Grid View</button>
+                        </div>
+                    </div>
+                    <div class="viz-stage">
+                        <img id="s5-plot-img" src="" alt="OpenDSS-G Plot" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Plot not generated yet. Open OpenDSS-G (TCP 6345) and click Run above.</div>
+                    </div>
+                </div>
+
+                <!-- Collapsible Console -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('log-step5')">
+                        <span>Step 5 Execution Logs (OpenDSS-G DSTCP Controller)</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); copyLogs('step5')">Copy</button>
+                            <span class="arrow">▼</span>
+                        </div>
+                    </div>
+                    <div class="console-log collapsed" id="log-step5">
+                        <pre>OpenDSS-G DSTCP logs will appear here...</pre>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================================================================ -->
+            <!-- STEP 6: PRE-HIL HANDOFF & PYTHON LABVIEW LOOPBACK SIMULATOR      -->
+            <!-- ================================================================ -->
+            <section id="step-panel-6" class="step-panel">
+                <div class="step-header-bar">
+                    <div class="step-title-group">
+                        <span class="step-kicker">STEP 06 OF 06 &mdash; PRE-HIL VERIFICATION</span>
+                        <h2>Pre-HIL Handoff &amp; LabVIEW Loopback Simulator (<span class="active-case-name">Supermarket Facility</span>)</h2>
+                        <p>Final verification right before energizing Cinergia Grid Emulators &amp; Electronic Load (44 A<sub>rms</sub>/phase). Runs <code>labview_hil_simulator.py</code> (2C &rarr; 2E loopback) to verify 3-phase currents <code>[I_A, I_B, I_C]</code>, LabVIEW scale factor <i>K</i><sub>I</sub>, and zero re-injection.</p>
+                    </div>
+                    <div class="step-nav-actions">
+                        <button class="btn-prev" onclick="goToStep(5)">&larr; Step 5</button>
+                        <button class="btn-primary btn-hil" id="btn-step6-hil" onclick="runActiveHILSim()">🧪 Run Loopback Simulator (96 Steps)</button>
+                    </div>
+                </div>
+
+                <!-- Pre-HIL Readiness Checklist -->
+                <div class="readiness-strip" id="pre-hil-checklist">
+                    <div class="ready-pill" id="chk-ready-sizing">⏳ Battery Sizing</div>
+                    <div class="ready-pill" id="chk-ready-mpc">⏳ MPC Schedule</div>
+                    <div class="ready-pill" id="chk-ready-rt">⏳ 4-Layer RT</div>
+                    <div class="ready-pill" id="chk-ready-loadshape">⏳ LoadShape.dss</div>
+                    <div class="ready-pill" id="chk-ready-tcp">⏳ OpenDSS TCP 6345</div>
+                    <div class="ready-pill ready-ok" id="chk-ready-scale">🛡️ Universal Scale K_I &le; 0.125 (44 A)</div>
+                </div>
+
+                <!-- Loopback Simulator Options -->
+                <div class="inline-options-bar">
+                    <div class="opt-left">
+                        <span class="opt-label">Loopback Options:</span>
+                        <label class="inline-check" title="Connect to live OpenDSS-G TCP 6345 during loopback instead of offline profile mode">
+                            <input type="checkbox" id="hil-use-opendss">
+                            <span>Use Live OpenDSS-G (DSTCP 6345)</span>
+                        </label>
+                        <label class="inline-check" style="margin-left: 14px;">
+                            <span>Simulated Hardware Noise (%):</span>
+                            <input type="number" id="hil-noise-pct" value="0.0" min="0" max="10" step="0.5" class="mini-num-input">
+                        </label>
+                    </div>
+                    <div class="opt-right">
+                        <span class="mono-hint">LabVIEW Module: <code>BMS_brain/src/hil_simple.py</code></span>
+                        <button class="btn-ghost-sm" onclick="loadPreHILStatus()">↻ Refresh Readiness</button>
+                    </div>
+                </div>
+
+                <!-- Loopback Simulator Hardware KPIs -->
+                <div class="kpi-grid kpi-grid-6">
+                    <div class="kpi-card"><span class="kpi-label">Peak Phase A (PV)</span><span class="kpi-value val-amber" id="s6-ia">-- A</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Peak Phase B (Load)</span><span class="kpi-value val-green" id="s6-ib">-- A</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Peak Phase C (|Bat|)</span><span class="kpi-value val-cyan" id="s6-ic">-- A</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Day Scale K_I (&le;39.6 A)</span><span class="kpi-value" id="s6-ki">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Zero Re-Injection</span><span class="kpi-value val-green" id="s6-pcc">--</span></div>
+                    <div class="kpi-card"><span class="kpi-label">Final SoC (k=95)</span><span class="kpi-value" id="s6-soc">-- %</span></div>
+                </div>
+
+                <!-- Loopback 3-Panel Graph -->
+                <div class="viz-card">
+                    <div class="viz-card-header">
+                        <h3>3-Phase Cinergia Currents, Power Balance &amp; SoC Loopback (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <span class="mono-hint">Phase A = PV | Phase B = Load (PF=0.95) | Phase C = Battery (+Dis / -Chg)</span>
+                    </div>
+                    <div class="viz-stage">
+                        <img id="s6-plot-img" src="" alt="Pre-HIL Loopback Plot" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Loopback plot not generated yet. Click 'Run Loopback Simulator' above.</div>
+                    </div>
+                </div>
+
+                <!-- Collapsible Console -->
+                <div class="drawer-card">
+                    <div class="console-log-header collapsed" onclick="toggleDrawer('log-step6')">
+                        <span>Step 6 Execution Logs (LabVIEW Loopback Simulator)</span>
+                        <div class="drawer-right">
+                            <button class="btn-ghost-sm" onclick="event.stopPropagation(); copyLogs('step6')">Copy</button>
+                            <span class="arrow">▼</span>
+                        </div>
+                    </div>
+                    <div class="console-log collapsed" id="log-step6">
+                        <pre>Loopback simulator logs will appear here...</pre>
+                    </div>
+                </div>
+            </section>
+
+        </main>
     </div>
-    
+
     <script src="index.js"></script>
 </body>
 </html>
