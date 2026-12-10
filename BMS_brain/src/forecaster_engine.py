@@ -369,59 +369,101 @@ def generate_target_plot(target_key, time_index, actuals, predictions_dict, metr
     cfg = TARGET_CONFIGS[target_key]
     best_name = metrics["best_model"]
     best_preds = predictions_dict[best_name]
-    best_m = metrics["models"][best_name]
     
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(15, 8), sharex=True, gridspec_kw={'height_ratios': [2.6, 1]})
+    fig, (ax1, ax2) = plt.subplots(
+        2, 1, figsize=(15, 8.2), sharex=True,
+        gridspec_kw={'height_ratios': [2.6, 1], 'hspace': 0.18}
+    )
     
     hours = np.arange(len(actuals)) / 4.0  # 0 to 168 hours
     
-    # Plot Actual Observed line
-    ax1.plot(hours, actuals, label="Actual Observed", color="#0f172a", linewidth=2.4, zorder=5)
+    # Compute global vertical headroom across actuals and all predictions
+    all_maxes = [float(np.max(actuals))] if len(actuals) > 0 else [1.0]
+    for preds in predictions_dict.values():
+        if len(preds) > 0:
+            all_maxes.append(float(np.max(preds)))
+    max_y = max(max(all_maxes), 1.0)
     
-    # Plot ML Models Predicted
-    colors = {"LGBM": "#3b82f6", "XGB": "#f97316"}
-    styles = {"LGBM": "--", "XGB": "-."}
+    # Plot Actual Observed softly in the background so it never blocks predictions
+    ax1.fill_between(hours, 0, actuals, color="#94a3b8", alpha=0.18, zorder=1)
+    ax1.plot(
+        hours, actuals,
+        label="Actual Observed",
+        color="#475569",
+        linewidth=1.35,
+        alpha=0.60,
+        zorder=2,
+    )
+    
+    # Plot ML Models Predicted cleanly in the foreground
+    colors = {"LGBM": "#2563eb", "XGB": "#ea580c"}
     for m_name in metrics["models"].keys():
         if m_name in predictions_dict:
             is_best = (m_name == best_name)
-            lw = 2.4 if is_best else 1.5
-            label = f"{m_name} Forecast ({'★ Best: ' if is_best else ''}R²={metrics['models'][m_name]['r2']:.3f}, WAPE={metrics['models'][m_name]['wape_pct']:.1f}%)"
-            ax1.plot(hours, predictions_dict[m_name], label=label, color=colors.get(m_name, "#8b5cf6"),
-                     linestyle=styles.get(m_name, "-"), linewidth=lw, alpha=0.95 if is_best else 0.7)
+            lw = 2.2 if is_best else 1.6
+            ls = "-" if is_best else "--"
+            z = 3 if is_best else 4
+            alpha = 0.95 if is_best else 0.85
+            label = f"{m_name} Forecast ★" if is_best else f"{m_name} Forecast"
+            ax1.plot(
+                hours, predictions_dict[m_name],
+                label=label,
+                color=colors.get(m_name, "#8b5cf6"),
+                linestyle=ls,
+                linewidth=lw,
+                alpha=alpha,
+                zorder=z,
+            )
                      
-    # Day boundary vertical grid lines & labels
-    max_y = float(np.max(actuals)) if len(actuals) > 0 else 1.0
+    # Day boundary vertical grid lines & top headroom labels (above all curves)
+    ax1.set_ylim(-max_y * 0.03, max_y * 1.16)
     for d in range(1, 8):
         h = d * 24
-        ax1.axvline(h, color="#cbd5e1", linestyle="--", alpha=0.7, linewidth=1.0)
-        ax2.axvline(h, color="#cbd5e1", linestyle="--", alpha=0.7, linewidth=1.0)
-        if d <= 7:
-            ax1.text(h - 12, max_y * 0.96, f"Day {d}", ha="center", va="top",
-                     fontsize=9, fontweight="bold", color="#475569",
-                     bbox=dict(boxstyle="round,pad=0.2", facecolor="#ffffff", edgecolor="#cbd5e1", alpha=0.85))
+        if d < 7:
+            ax1.axvline(h, color="#cbd5e1", linestyle="--", alpha=0.7, linewidth=1.0, zorder=0)
+            ax2.axvline(h, color="#cbd5e1", linestyle="--", alpha=0.7, linewidth=1.0, zorder=0)
+        ax1.text(
+            h - 12, max_y * 1.12, f"Day {d}",
+            ha="center", va="top",
+            fontsize=9, fontweight="bold", color="#475569",
+            bbox=dict(boxstyle="round,pad=0.22", facecolor="#f8fafc", edgecolor="#cbd5e1", alpha=0.92),
+            zorder=6,
+        )
                      
     ax1.set_ylabel(f"Power Demand / Output ({cfg['unit']})", fontsize=11, fontweight="bold")
     ax1.set_title(
-        f"7-Day Operational Forecast (168h): {cfg['name']}\n"
-        f"Best Model: {best_name} | R²: {best_m['r2']:.3f} | MAE: {best_m['mae']:.2f} {cfg['unit']} | "
-        f"WAPE: {best_m['wape_pct']:.1f}% | Energy Bias: {best_m['energy_bias_pct']:+.1f}%",
-        fontsize=12, fontweight="bold", pad=10
+        f"7-Day Operational Forecast (168h): {cfg['name']}",
+        fontsize=13, fontweight="bold", pad=30
     )
-    ax1.legend(loc="upper right", frameon=True, fontsize=9)
+    ax1.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.01),
+        ncol=len(predictions_dict) + 1,
+        frameon=False,
+        fontsize=10,
+    )
     ax1.grid(True, linestyle=":", alpha=0.5)
     
     # Bottom: Residuals (Error = Actual - Best Prediction)
     residuals = actuals - best_preds
+    pos_res = np.where(residuals >= 0, residuals, 0.0)
+    neg_res = np.where(residuals < 0, residuals, 0.0)
     ax2.axhline(0, color="gray", linestyle="--", linewidth=1.0)
-    ax2.bar(hours, residuals, width=0.22, color=np.where(residuals >= 0, "#ef4444", "#3b82f6"), alpha=0.6,
-            label=f"Residual Error (Actual - {best_name})")
+    ax2.bar(hours, pos_res, width=0.22, color="#ef4444", alpha=0.65,
+            label=f"Under-prediction (Actual > {best_name})")
+    ax2.bar(hours, neg_res, width=0.22, color="#3b82f6", alpha=0.65,
+            label=f"Over-prediction (Actual < {best_name})")
+    r_min = float(np.min(residuals)) if len(residuals) > 0 else -1.0
+    r_max = float(np.max(residuals)) if len(residuals) > 0 else 1.0
+    r_span = max(r_max - r_min, 1.0)
+    ax2.set_ylim(r_min - 0.08 * r_span, r_max + 0.14 * r_span)
     ax2.set_xlabel("Operational Forecast Horizon (Hours Ahead: 0 to 168h | 7 Days)", fontsize=11, fontweight="bold")
-    ax2.set_ylabel(f"Residual ({cfg['unit']})", fontsize=10)
+    ax2.set_ylabel(f"Residual ({cfg['unit']})", fontsize=10, fontweight="bold")
     ax2.set_xlim(-1, 169)
-    ax2.legend(loc="upper right", frameon=True, fontsize=9)
+    ax2.legend(loc="lower right", bbox_to_anchor=(1.0, 1.01), ncol=2, frameon=False, fontsize=9)
     ax2.grid(True, linestyle=":", alpha=0.5)
     
-    plt.tight_layout()
+    fig.subplots_adjust(left=0.06, right=0.985, top=0.90, bottom=0.08, hspace=0.18)
     plt.savefig(save_path, dpi=160)
     plt.close()
     print(f"Saved 7-day forecast plot to: {save_path}")
@@ -430,7 +472,7 @@ def generate_combined_scorecard(all_results, all_trajectories, save_path):
     """
     Builds a unified 4-panel dashboard plot comparing all 4 forecast systems across 7 days: Actual vs Predicted.
     """
-    fig, axes = plt.subplots(2, 2, figsize=(18, 11))
+    fig, axes = plt.subplots(2, 2, figsize=(18, 11.2))
     axes = axes.flatten()
     
     target_keys = ["pv", "con", "ev", "caltech"]
@@ -446,40 +488,38 @@ def generate_combined_scorecard(all_results, all_trajectories, save_path):
         hours = np.arange(len(actuals)) / 4.0
         cfg = TARGET_CONFIGS[key]
         best_m = res["best_model"]
-        best_metrics = res["models"][best_m]
+        best_preds = preds_dict[best_m]
         
-        # Plot actual
-        ax.plot(hours, actuals, label="Actual Observed", color="#0f172a", linewidth=2.0)
+        max_y = max(
+            float(np.max(actuals)) if len(actuals) > 0 else 1.0,
+            float(np.max(best_preds)) if len(best_preds) > 0 else 1.0,
+            1.0,
+        )
         
-        # Plot best ML forecast
-        ax.plot(hours, preds_dict[best_m], label=f"Predicted ({best_m})",
-                color=cfg["color"], linestyle="--", linewidth=2.0)
+        # Plot actual softly in the background
+        ax.fill_between(hours, 0, actuals, color="#94a3b8", alpha=0.18, zorder=1)
+        ax.plot(hours, actuals, label="Actual Observed", color="#475569", linewidth=1.25, alpha=0.60, zorder=2)
+        
+        # Plot best ML forecast prominently on top
+        ax.plot(hours, best_preds, label=f"{best_m} Forecast ★",
+                color=cfg["color"], linestyle="-", linewidth=2.0, alpha=0.95, zorder=3)
                 
         # Day boundary markers
         for d in range(1, 7):
-            ax.axvline(d * 24, color="#cbd5e1", linestyle=":", alpha=0.7)
+            ax.axvline(d * 24, color="#cbd5e1", linestyle=":", alpha=0.7, zorder=0)
             
-        r2 = best_metrics["r2"]
-        wape = best_metrics["wape_pct"]
-        bias = best_metrics["energy_bias_pct"]
-        
-        pred_label = "HIGH PREDICTABILITY" if r2 >= 0.70 else ("MODERATE PREDICTABILITY" if r2 >= 0.30 else "SPARSE / INTERMITTENT")
-        
         panel_letter = chr(ord('A') + idx)
-        ax.set_title(
-            f"[{panel_letter}] {cfg['name']}\n"
-            f"{pred_label} | R²={r2:.3f} | MAE={best_metrics['mae']:.2f} kW | WAPE={wape:.1f}% | Bias={bias:+.1f}%",
-            fontsize=10, fontweight="bold", pad=8
-        )
+        ax.set_title(f"[{panel_letter}] {cfg['name']}", fontsize=11, fontweight="bold", pad=22)
         ax.set_xlabel("Horizon Hours (0 to 168h | 7 Days)", fontsize=9)
         ax.set_ylabel(f"Power ({cfg['unit']})", fontsize=9)
         ax.set_xlim(0, 168)
-        ax.legend(loc="upper right", fontsize=8)
+        ax.set_ylim(-max_y * 0.03, max_y * 1.10)
+        ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False, fontsize=9)
         ax.grid(True, linestyle=":", alpha=0.5)
         
     plt.suptitle("Microgrid 7-Day Multi-Asset Forecasting Scorecard: Actual vs. Predicted", 
-                 fontsize=15, fontweight="bold", y=0.99)
-    plt.tight_layout()
+                 fontsize=15, fontweight="bold", y=0.985)
+    fig.tight_layout(rect=[0, 0, 1, 0.955], h_pad=2.4, w_pad=1.8)
     plt.savefig(save_path, dpi=160)
     plt.close()
     print(f"\nUnified 4-target 7-day scorecard saved to: {save_path}")
@@ -501,10 +541,24 @@ def run_pipeline(target_arg: str = "all", model_arg: str = "compare"):
         all_results[t_key] = res
         all_trajectories[t_key] = (t_idx, actuals, preds_dict)
         
-    # Save results JSON
+    # Save results JSON (merge with existing targets when running a single target)
     metrics_file = RESULTS_DIR / "forecast_metrics.json"
+    merged_results = {}
+    if target_arg != "all" and metrics_file.exists():
+        try:
+            with open(metrics_file, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+                if isinstance(existing, dict):
+                    merged_results.update(existing)
+        except Exception:
+            pass
+    merged_results.update(all_results)
+    ordered_keys = [k for k in ["pv", "con", "ev", "caltech"] if k in merged_results] + [
+        k for k in merged_results if k not in ("pv", "con", "ev", "caltech")
+    ]
+    merged_results = {k: merged_results[k] for k in ordered_keys}
     with open(metrics_file, "w", encoding="utf-8") as f:
-        json.dump(all_results, f, indent=2)
+        json.dump(merged_results, f, indent=2)
     print(f"\nSaved forecast metrics to: {metrics_file}")
     
     # Save CSV summary

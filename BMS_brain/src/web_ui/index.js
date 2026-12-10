@@ -288,17 +288,34 @@ function copyLogs(key) {
 // RENDER ACTIVE CASE METRICS & GRAPHS
 // ============================================================================
 
-function renderActiveCaseViews() {
-    const meta = CASE_META[activeCase];
-
-    // Step 1: Sizing KPIs & Plot
+function renderSizingView() {
     const sz = cacheData.sizing[activeCase];
     document.getElementById("s1-capacity").textContent = sz ? `${Number(sz.E_B_max).toFixed(2)} kWh` : "-- kWh";
     document.getElementById("s1-power").textContent = sz ? `${Number(sz.P_B_max).toFixed(2)} kW` : "-- kW";
+    const capex = sz ? (sz.battery_capex_eur ?? (500 * Number(sz.E_B_max) + 100 * Number(sz.P_B_max))) : null;
+    document.getElementById("s1-capex").textContent = capex != null
+        ? `€${Number(capex).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+        : "-- €";
     const szCost = sz ? (sz.annualized_cost_eur ?? sz.annual_cost) : null;
     document.getElementById("s1-cost").textContent = szCost != null
         ? `€${Number(szCost).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
         : "-- €";
+    const pbEl = document.getElementById("s1-payback");
+    if (sz && sz.payback_years != null) {
+        const savedYr = sz.annual_opex_saved_eur != null
+            ? ` (€${Number(sz.annual_opex_saved_eur).toLocaleString(undefined, { maximumFractionDigits: 0 })}/yr)`
+            : "";
+        pbEl.textContent = `${Number(sz.payback_years).toFixed(1)} yrs${savedYr}`;
+    } else {
+        pbEl.textContent = "-- yrs";
+    }
+}
+
+function renderActiveCaseViews() {
+    const meta = CASE_META[activeCase];
+
+    // Step 1: Sizing KPIs & Plot
+    renderSizingView();
     switchStep1Viz(step1Viz);
 
     // Step 2: Forecasting Table highlight & Plot
@@ -330,15 +347,7 @@ async function loadSizingMetrics() {
     try {
         const res = await fetch(`${API_BASE}/api/sizing/metrics`);
         if (res.ok) cacheData.sizing = await res.json();
-        const sz = cacheData.sizing[activeCase];
-        if (sz) {
-            document.getElementById("s1-capacity").textContent = `${Number(sz.E_B_max).toFixed(2)} kWh`;
-            document.getElementById("s1-power").textContent = `${Number(sz.P_B_max).toFixed(2)} kW`;
-            const szCost = sz.annualized_cost_eur ?? sz.annual_cost;
-            if (szCost != null) {
-                document.getElementById("s1-cost").textContent = `€${Number(szCost).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-            }
-        }
+        renderSizingView();
     } catch (e) { console.error(e); }
 }
 
@@ -422,11 +431,27 @@ function renderMPCView() {
         document.getElementById("s3-grid-energy").textContent = `${c.summary.grid_energy_imported_kwh.toFixed(2)} kWh`;
         document.getElementById("s3-grid-cost").textContent = `EUR ${c.summary.total_grid_cost_eur.toFixed(2)}`;
         document.getElementById("s3-deg-cost").textContent = `EUR ${c.summary.total_battery_degradation_cost_eur.toFixed(4)}`;
-        const err = c.mismatch_stats.mean_p_error_kw;
-        document.getElementById("s3-error").textContent = `${err >= 0 ? "+" : ""}${err.toFixed(2)} kW`;
-        document.getElementById("s3-cases").textContent = `${c.mismatch_stats.surplus_intervals} Sur / ${c.mismatch_stats.deficit_intervals} Def${c.date ? ` [${c.date}]` : ""}`;
+
+        const eSavedEl = document.getElementById("s3-energy-saved");
+        const cSavedEl = document.getElementById("s3-cost-saved");
+        if (c.summary.energy_saved_kwh != null) {
+            const ek = Number(c.summary.energy_saved_kwh);
+            const ep = Number(c.summary.energy_saved_pct ?? 0);
+            eSavedEl.textContent = `${ek >= 0 ? "+" : ""}${ek.toFixed(1)} kWh (${ep.toFixed(1)}%)`;
+            eSavedEl.className = `kpi-value small-val ${ek >= 0 ? "val-green" : "val-red"}`;
+        } else {
+            eSavedEl.textContent = "--";
+        }
+        if (c.summary.net_cost_saved_eur != null) {
+            const ck = Number(c.summary.net_cost_saved_eur);
+            const cp = Number(c.summary.net_cost_saved_pct ?? 0);
+            cSavedEl.textContent = `EUR ${ck >= 0 ? "+" : ""}${ck.toFixed(2)} (${cp.toFixed(1)}%)`;
+            cSavedEl.className = `kpi-value small-val ${ck >= 0 ? "val-green" : "val-red"}`;
+        } else {
+            cSavedEl.textContent = "--";
+        }
     } else {
-        ["s3-sizing", "s3-grid-energy", "s3-grid-cost", "s3-deg-cost", "s3-error", "s3-cases"].forEach(
+        ["s3-sizing", "s3-grid-energy", "s3-grid-cost", "s3-deg-cost", "s3-energy-saved", "s3-cost-saved"].forEach(
             (id) => (document.getElementById(id).textContent = "--")
         );
     }
@@ -436,14 +461,20 @@ function renderMPCView() {
         tbody.innerHTML = ["supermarket", "ev", "caltech_ev"].map((k) => {
             const d = cacheData.mpc[k];
             if (!d) return `<tr><td>${CASE_META[k].name}</td><td colspan="6" class="muted-cell">Not run yet</td></tr>`;
+            const eSaved = d.summary.energy_saved_kwh != null
+                ? `${Number(d.summary.energy_saved_kwh).toFixed(1)} kWh (${Number(d.summary.energy_saved_pct ?? 0).toFixed(1)}%)`
+                : "--";
+            const cSaved = d.summary.net_cost_saved_eur != null
+                ? `EUR ${Number(d.summary.net_cost_saved_eur).toFixed(2)} (${Number(d.summary.net_cost_saved_pct ?? 0).toFixed(1)}%)`
+                : "--";
             return `<tr class="${k === activeCase ? "row-highlight" : ""}">
                 <td><strong>${CASE_META[k].name}</strong></td>
                 <td>${d.date || "--"}</td>
                 <td>${d.sizing.E_B_max.toFixed(1)} kWh / ${d.sizing.P_B_max.toFixed(1)} kW</td>
                 <td>${d.summary.grid_energy_imported_kwh.toFixed(2)} kWh</td>
                 <td class="val-amber">EUR ${d.summary.total_grid_cost_eur.toFixed(2)}</td>
-                <td class="val-red">EUR ${d.summary.total_battery_degradation_cost_eur.toFixed(4)}</td>
-                <td>${d.mismatch_stats.mean_p_error_kw.toFixed(2)} kW</td>
+                <td class="val-green">${eSaved}</td>
+                <td class="val-green">${cSaved}</td>
             </tr>`;
         }).join("");
     }
@@ -461,15 +492,34 @@ async function loadRTMetrics() {
 function renderRTView() {
     const c = cacheData.rt[activeCase];
     if (c) {
-        document.getElementById("s4-grid-cost").textContent = `EUR ${c.real_time_actual.grid_cost_eur.toFixed(2)}`;
-        document.getElementById("s4-mpc-cost").textContent = `EUR ${c.scheduled_mpc.grid_cost_eur.toFixed(2)}`;
-        document.getElementById("s4-deg-cost").textContent = `EUR ${c.real_time_actual.degradation_cost_eur.toFixed(4)}`;
-        document.getElementById("s4-curt").textContent = `${c.real_time_actual.curtailed_solar_kwh.toFixed(2)} kWh`;
-        document.getElementById("s4-balance").textContent = `${c.dc_bus_balance.max_residual_mismatch_kw.toFixed(5)} kW [OK]`;
-        const mc = c.mismatch_categorization;
-        document.getElementById("s4-cases").textContent = `${mc.deficit_intervals} Def / ${mc.surplus_intervals} Sur / ${mc.deadband_intervals} DB${c.date ? ` [${c.date}]` : ""}`;
+        const rt = c.real_time_actual;
+        const mpc = c.scheduled_mpc;
+        const delta = c.comparison_delta || {};
+        document.getElementById("s4-grid-cost").textContent = `EUR ${rt.grid_cost_eur.toFixed(2)}`;
+        document.getElementById("s4-mpc-cost").textContent = `EUR ${mpc.grid_cost_eur.toFixed(2)}`;
+
+        const savedEl = document.getElementById("s4-realized-saved");
+        if (rt.net_cost_saved_eur != null) {
+            const ck = Number(rt.net_cost_saved_eur);
+            const ek = Number(rt.energy_saved_kwh ?? 0);
+            savedEl.textContent = `EUR ${ck >= 0 ? "+" : ""}${ck.toFixed(2)} (${ek >= 0 ? "+" : ""}${ek.toFixed(1)} kWh)`;
+            savedEl.className = `kpi-value small-val ${ck >= 0 ? "val-green" : "val-red"}`;
+        } else {
+            savedEl.textContent = "--";
+        }
+
+        const utilTxt = rt.pv_utilization_pct != null ? ` (${Number(rt.pv_utilization_pct).toFixed(1)}% used)` : "";
+        document.getElementById("s4-curt").textContent = `${rt.curtailed_solar_kwh.toFixed(1)} kWh${utilTxt}`;
+
+        const peakRt = delta.peak_grid_power_rt_kw != null ? `${Number(delta.peak_grid_power_rt_kw).toFixed(1)} kW` : "--";
+        const peakMpc = delta.peak_grid_power_sch_kw != null ? ` (MPC: ${Number(delta.peak_grid_power_sch_kw).toFixed(1)})` : "";
+        document.getElementById("s4-peak-grid").textContent = `${peakRt}${peakMpc}`;
+
+        const rtSoc = rt.final_soc != null ? `${(Number(rt.final_soc) * 100).toFixed(1)}%` : "--";
+        const mpcSoc = mpc.final_soc != null ? `${(Number(mpc.final_soc) * 100).toFixed(1)}%` : "--";
+        document.getElementById("s4-final-soc").textContent = `${rtSoc} / ${mpcSoc}`;
     } else {
-        ["s4-grid-cost", "s4-mpc-cost", "s4-deg-cost", "s4-curt", "s4-balance", "s4-cases"].forEach(
+        ["s4-grid-cost", "s4-mpc-cost", "s4-realized-saved", "s4-curt", "s4-peak-grid", "s4-final-soc"].forEach(
             (id) => (document.getElementById(id).textContent = "--")
         );
     }
@@ -479,14 +529,26 @@ function renderRTView() {
         tbody.innerHTML = ["supermarket", "ev", "caltech_ev"].map((k) => {
             const d = cacheData.rt[k];
             if (!d) return `<tr><td>${CASE_META[k].name}</td><td colspan="6" class="muted-cell">Not run yet</td></tr>`;
+            const rt = d.real_time_actual;
+            const delta = d.comparison_delta || {};
+            const curtTxt = rt.pv_utilization_pct != null
+                ? `${rt.curtailed_solar_kwh.toFixed(1)} kWh (${Number(rt.pv_utilization_pct).toFixed(1)}% used)`
+                : `${rt.curtailed_solar_kwh.toFixed(1)} kWh`;
+            const peakTxt = delta.peak_grid_power_rt_kw != null
+                ? `${Number(delta.peak_grid_power_rt_kw).toFixed(1)} kW`
+                : "--";
+            const savedTxt = rt.net_cost_saved_eur != null
+                ? `EUR ${Number(rt.net_cost_saved_eur) >= 0 ? "+" : ""}${Number(rt.net_cost_saved_eur).toFixed(2)} (${Number(rt.energy_saved_kwh ?? 0) >= 0 ? "+" : ""}${Number(rt.energy_saved_kwh ?? 0).toFixed(1)} kWh)`
+                : "--";
+            const savedCls = (rt.net_cost_saved_eur ?? 0) >= 0 ? "val-green" : "val-red";
             return `<tr class="${k === activeCase ? "row-highlight" : ""}">
                 <td><strong>${CASE_META[k].name}</strong></td>
                 <td>${d.date || "--"}</td>
-                <td class="val-amber">EUR ${d.real_time_actual.grid_cost_eur.toFixed(2)}</td>
+                <td class="val-amber">EUR ${rt.grid_cost_eur.toFixed(2)}</td>
                 <td>EUR ${d.scheduled_mpc.grid_cost_eur.toFixed(2)}</td>
-                <td class="val-red">EUR ${d.real_time_actual.degradation_cost_eur.toFixed(4)}</td>
-                <td class="val-cyan">${d.real_time_actual.curtailed_solar_kwh.toFixed(2)} kWh</td>
-                <td class="val-green">${d.dc_bus_balance.max_residual_mismatch_kw.toFixed(6)} kW</td>
+                <td class="val-cyan">${curtTxt}</td>
+                <td>${peakTxt}</td>
+                <td class="${savedCls}">${savedTxt}</td>
             </tr>`;
         }).join("");
     }
@@ -502,22 +564,42 @@ async function loadOpenDSSMetrics() {
     } catch (e) { console.error(e); }
 }
 
+function formatOpenDSSModeLabel(src) {
+    const s = (src || "rt").toLowerCase();
+    if (s === "rt") return "Mode C (RT)";
+    if (s === "mpc") return "Mode B (MPC)";
+    return "Mode A (Greedy)";
+}
+
 function renderOpenDSSView() {
     const cases = cacheData.opendss.cases || {};
     const c = cases[activeCase];
+    const runBadge = document.getElementById("s5-run-badge");
+    const pccBadge = document.getElementById("s5-pcc-badge");
+
     if (c) {
-        document.getElementById("s5-load").textContent = `${c.installed_load_kw.toFixed(1)} / ${c.peak_load_kw.toFixed(1)} kW`;
-        document.getElementById("s5-source").textContent = `${(c.source || "rt").toUpperCase()}${c.date ? ` [${c.date}]` : ""}`;
-        document.getElementById("s5-pv").textContent = `${c.peak_pv_avail_clipped_kw.toFixed(1)} → ${c.peak_pv_dispatched_kw.toFixed(1)} kW`;
-        document.getElementById("s5-energy").textContent = `${c.total_pv_curtailed_kwh.toFixed(1)} / ${c.total_grid_imported_kwh.toFixed(1)} kWh`;
-        const pccEl = document.getElementById("s5-pcc");
-        pccEl.textContent = `${c.min_pcc_kw.toFixed(4)} kW [${c.zero_reinjection_passed ? "PASSED" : "VIOLATED"}]`;
-        pccEl.className = `kpi-value ${c.zero_reinjection_passed ? "val-green" : "val-red"}`;
-        document.getElementById("s5-volt").textContent = `[${c.v_common_min_pu.toFixed(4)}, ${c.v_common_max_pu.toFixed(4)}]`;
+        const pctRated = c.installed_load_kw > 0 ? Math.round((c.peak_load_kw / c.installed_load_kw) * 100) : 0;
+        document.getElementById("s5-load").textContent = `${c.peak_load_kw.toFixed(1)} kW (${pctRated}% of ${c.installed_load_kw.toFixed(0)} kW)`;
+        document.getElementById("s5-grid-energy").textContent = `${c.total_grid_imported_kwh.toFixed(1)} kWh`;
+        document.getElementById("s5-peak-grid").textContent = c.peak_grid_pcc_kw != null ? `${Number(c.peak_grid_pcc_kw).toFixed(1)} kW` : "--";
+        const utilTxt = c.pv_utilization_pct != null ? ` (${Number(c.pv_utilization_pct).toFixed(1)}% used)` : "";
+        document.getElementById("s5-curt").textContent = `${c.total_pv_curtailed_kwh.toFixed(1)} kWh${utilTxt}`;
+        document.getElementById("s5-volt").textContent = `${c.v_common_min_pu.toFixed(3)} – ${c.v_common_max_pu.toFixed(3)} pu`;
+
+        if (runBadge) {
+            runBadge.className = "status-badge running";
+            runBadge.textContent = `Last Run: ${formatOpenDSSModeLabel(c.source)}${c.date ? ` | ${c.date}` : ""}`;
+        }
+        if (pccBadge) {
+            pccBadge.className = `status-badge ${c.zero_reinjection_passed ? "success" : "error"}`;
+            pccBadge.textContent = `Zero Export: ${c.zero_reinjection_passed ? "PASS" : "VIOLATED"} (Min PCC ${c.min_pcc_kw.toFixed(2)} kW)`;
+        }
     } else {
-        ["s5-load", "s5-source", "s5-pv", "s5-energy", "s5-pcc", "s5-volt"].forEach(
+        ["s5-load", "s5-grid-energy", "s5-peak-grid", "s5-curt", "s5-volt"].forEach(
             (id) => (document.getElementById(id).textContent = "--")
         );
+        if (runBadge) { runBadge.className = "status-badge idle"; runBadge.textContent = "Last Run: --"; }
+        if (pccBadge) { pccBadge.className = "status-badge idle"; pccBadge.textContent = "Zero Export: --"; }
     }
 
     const tbody = document.querySelector("#s5-compare-table tbody");
@@ -525,15 +607,19 @@ function renderOpenDSSView() {
         tbody.innerHTML = ["supermarket", "ev", "caltech_ev"].map((k) => {
             const d = cases[k];
             if (!d) return `<tr><td>${CASE_META[k].name}</td><td colspan="7" class="muted-cell">Not run yet</td></tr>`;
+            const peakGrid = d.peak_grid_pcc_kw != null ? `${Number(d.peak_grid_pcc_kw).toFixed(1)} kW` : "--";
+            const curtTxt = d.pv_utilization_pct != null
+                ? `${d.total_pv_curtailed_kwh.toFixed(1)} kWh (${Number(d.pv_utilization_pct).toFixed(1)}% used)`
+                : `${d.total_pv_curtailed_kwh.toFixed(1)} kWh`;
             return `<tr class="${k === activeCase ? "row-highlight" : ""}">
                 <td><strong>${CASE_META[k].name}</strong></td>
                 <td>${d.date || "--"}</td>
-                <td>${(d.source || "rt").toUpperCase()}</td>
-                <td>${d.peak_pv_dispatched_kw.toFixed(1)} kW</td>
-                <td class="val-amber">${d.total_pv_curtailed_kwh.toFixed(1)} kWh</td>
-                <td>${d.total_grid_imported_kwh.toFixed(1)} kWh</td>
-                <td class="${d.zero_reinjection_passed ? "val-green" : "val-red"}">${d.min_pcc_kw.toFixed(4)} kW</td>
-                <td>[${d.v_common_min_pu.toFixed(4)}, ${d.v_common_max_pu.toFixed(4)}]</td>
+                <td>${formatOpenDSSModeLabel(d.source)}</td>
+                <td>${peakGrid}</td>
+                <td class="val-cyan">${curtTxt}</td>
+                <td class="val-amber">${d.total_grid_imported_kwh.toFixed(1)} kWh</td>
+                <td class="${d.zero_reinjection_passed ? "val-green" : "val-red"}">${d.min_pcc_kw.toFixed(3)} kW</td>
+                <td>${d.v_common_min_pu.toFixed(3)} – ${d.v_common_max_pu.toFixed(3)} pu</td>
             </tr>`;
         }).join("");
     }
@@ -599,7 +685,7 @@ function updateOpenDSSModeDescription() {
     const banner = document.getElementById("opendss-mode-banner");
     if (!sel || !banner) return;
     if (sel.value === "rt") {
-        banner.innerHTML = "<strong>Mode B (RT Closed-Loop):</strong> Probes uncurtailed PV &amp; Load from OpenDSS-G at +7.5m, computes 4-layer RT compensation against MPC, and sends Battery &amp; <code>%Pmpp</code> commands at +15m.";
+        banner.innerHTML = "<strong>Mode C (RT Closed-Loop):</strong> Probes uncurtailed PV &amp; Load from OpenDSS-G at +7.5m, computes 4-layer RT compensation against MPC, and sends Battery &amp; <code>%Pmpp</code> commands at +15m.";
     } else if (sel.value === "mpc") {
         banner.innerHTML = "<strong>Mode B (MPC Schedule):</strong> Dispatches the Day-Ahead IPOPT MPC schedule with SoC bounds [20%, 90%] and active <code>%Pmpp</code> zero-reinjection curtailment.";
     } else {

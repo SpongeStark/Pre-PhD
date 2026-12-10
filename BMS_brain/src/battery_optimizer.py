@@ -255,10 +255,25 @@ if pulp.LpStatus[model.status] == 'Optimal':
     else:
         mode_str = "SUPERMARKET ONLY"
         
+    e_b_opt = float(E_B_max.varValue)
+    p_b_opt = float(P_B_max.varValue)
+    ann_total_cost = float(pulp.value(model.objective))
+    battery_capex = C_E * e_b_opt + C_P * p_b_opt
+    ann_capex = CRF * battery_capex
+    ann_opex_with_bat = ann_total_cost - ann_capex
+
+    # Full-year PV-only baseline (no battery, zero grid re-injection)
+    p_grid_no_bat = np.maximum(0.0, (load_profile / eta_dcac) - (pv_profile * eta_pv)) / eta_acdc
+    ann_opex_no_bat = float(np.sum(p_grid_no_bat * dt * tariff_profile))
+    ann_opex_saved = ann_opex_no_bat - ann_opex_with_bat
+    payback_years = (battery_capex / ann_opex_saved) if ann_opex_saved > 1e-6 else None
+
     print(f"\n--- OPTIMAL HARDWARE SIZING [{mode_str}] ---")
-    print(f"Battery Capacity (E_B_max): {E_B_max.varValue:.2f} kWh")
-    print(f"Battery Rated Power (P_B_max): {P_B_max.varValue:.2f} kW")
-    print(f"Total Annualized Cost (CAPEX + OPEX): €{pulp.value(model.objective):.2f}")
+    print(f"Battery Capacity (E_B_max): {e_b_opt:.2f} kWh")
+    print(f"Battery Rated Power (P_B_max): {p_b_opt:.2f} kW")
+    print(f"Battery Investment (CAPEX): €{battery_capex:,.2f}")
+    print(f"Total Annualized Cost (CAPEX + OPEX): €{ann_total_cost:,.2f}")
+    print(f"Annual OPEX Saved vs. No-Battery: €{ann_opex_saved:,.2f}/yr" + (f" (Simple Payback: {payback_years:.1f} yrs)" if payback_years else ""))
     
     # Save/update hardware sizing results JSON for MPC usage
     sizing_json_path = Path(__file__).parent / "battery_sizing_results.json"
@@ -272,10 +287,15 @@ if pulp.LpStatus[model.status] == 'Optimal':
             sizing_dict = {}
     sizing_dict[mode] = {
         "name": mode_str,
-        "E_B_max": round(float(E_B_max.varValue), 2),
-        "P_B_max": round(float(P_B_max.varValue), 2),
+        "E_B_max": round(e_b_opt, 2),
+        "P_B_max": round(p_b_opt, 2),
         "c_rate": float(c_rate),
-        "annualized_cost_eur": round(float(pulp.value(model.objective)), 2),
+        "lifetime_years": int(life_years),
+        "battery_capex_eur": round(battery_capex, 2),
+        "annualized_cost_eur": round(ann_total_cost, 2),
+        "annual_opex_no_battery_eur": round(ann_opex_no_bat, 2),
+        "annual_opex_saved_eur": round(ann_opex_saved, 2),
+        "payback_years": round(payback_years, 1) if payback_years is not None else None,
         "status": str(pulp.LpStatus[model.status]),
         "updated_at": str(pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"))
     }

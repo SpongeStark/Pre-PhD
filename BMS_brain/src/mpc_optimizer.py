@@ -360,6 +360,20 @@ def solve_mpc_optimization(
     total_dod_cost = float(np.sum(c_dod_arr))
     total_deg_cost = total_soc_cost + total_dod_cost
     total_obj = total_grid_cost + total_deg_cost
+    grid_energy_imported = float(np.sum(p_grid_sch * dt))
+
+    # Baseline comparison: PV self-consumption only (No Battery / No MPC, zero re-injection)
+    pv_dc = (pv_forecast / eta_pvinverter) * eta_mppt
+    load_dc = load_forecast / eta_dcac
+    p_grid_no_mpc = np.maximum(0.0, load_dc - pv_dc) / eta_acdc
+    baseline_grid_energy = float(np.sum(p_grid_no_mpc * dt))
+    baseline_grid_cost = float(np.sum(p_grid_no_mpc * dt * tariffs))
+
+    energy_saved_kwh = baseline_grid_energy - grid_energy_imported
+    energy_saved_pct = (energy_saved_kwh / baseline_grid_energy * 100.0) if baseline_grid_energy > 1e-6 else 0.0
+    grid_cost_saved_eur = baseline_grid_cost - total_grid_cost
+    net_cost_saved_eur = baseline_grid_cost - total_obj
+    net_cost_saved_pct = (net_cost_saved_eur / baseline_grid_cost * 100.0) if baseline_grid_cost > 1e-6 else 0.0
 
     dispatch_df = pd.DataFrame({
         "step": range(N_p),
@@ -384,7 +398,14 @@ def solve_mpc_optimization(
         "total_cyclic_wear_cost_eur": round(total_dod_cost, 4),
         "total_battery_degradation_cost_eur": round(total_deg_cost, 4),
         "total_mpc_operational_cost_eur": round(total_obj, 2),
-        "grid_energy_imported_kwh": round(float(np.sum(p_grid_sch * dt)), 2),
+        "grid_energy_imported_kwh": round(grid_energy_imported, 2),
+        "baseline_grid_energy_kwh": round(baseline_grid_energy, 2),
+        "baseline_grid_cost_eur": round(baseline_grid_cost, 2),
+        "energy_saved_kwh": round(energy_saved_kwh, 2),
+        "energy_saved_pct": round(energy_saved_pct, 1),
+        "grid_cost_saved_eur": round(grid_cost_saved_eur, 2),
+        "net_cost_saved_eur": round(net_cost_saved_eur, 2),
+        "net_cost_saved_pct": round(net_cost_saved_pct, 1),
         "battery_discharged_kwh": round(float(np.sum(p_dis_sch * dt)), 2),
         "battery_charged_kwh": round(float(np.sum(p_ch_sch * dt)), 2),
         "curtailed_pv_kwh": round(float(np.sum(p_curt_sch * dt)), 2),
@@ -549,82 +570,117 @@ def plot_mpc_results(
     start_date: str = ""
 ):
     """
-    Generates a 4-panel publication-quality dashboard visualization:
-      Panel 1: Scheduled DC Power Balance (PV, Load, Grid, Battery)
-      Panel 2: Battery State of Charge (SoC) & Inverter Derating Constraints
-      Panel 3: Dynamic Battery Degradation Penalties (Calendar C_SoC vs Cyclic C_DoD)
-      Panel 4: Real-Time Forecast Mismatch P_Error & Operational Case Scenarios
+    Generates a clean 3-panel purely Day-Ahead MPC visualization:
+      [A] Day-Ahead MPC Power Dispatch (Forecast PV, Forecast Load, Scheduled Grid, Signed Battery +Dis/-Chg)
+      [B] Scheduled Battery State of Charge (SoC) & Operating Limits
+      [C] Day-Ahead Electricity Tariff (EPEX Spot + TURPE + Taxes)
     """
-    hours = np.arange(len(time_index)) / 4.0  # 0 to 24 hours
-    fig, axes = plt.subplots(4, 1, figsize=(15, 14), sharex=True, gridspec_kw={'height_ratios': [2.2, 1.4, 1.3, 1.6]})
+    case_titles = {
+        "supermarket": "Supermarket Facility",
+        "ev": "Lidl Commercial EV",
+        "caltech_ev": "Caltech Campus EV",
+    }
+    case_label = case_titles.get(mode, sizing_params.get("name", mode))
+    date_lbl = f" ({start_date})" if start_date else ""
 
-    # ---------------- PANEL 1: POWER BALANCE ----------------
-    ax1 = axes[0]
-    ax1.plot(hours, analysis_df["P_load_forecast_kW"], label="Forecast Load", color="#ef4444", linewidth=2.0, linestyle="-")
-    ax1.plot(hours, analysis_df["P_PV_forecast_kW"], label="Forecast PV Gen", color="#f59e0b", linewidth=2.0, linestyle="-")
-    ax1.plot(hours, analysis_df["P_grid_sch_kW"], label="Scheduled Grid Import", color="#3b82f6", linewidth=2.0, linestyle="--")
-    ax1.plot(hours, analysis_df["P_ch_sch_kW"], label="Scheduled Battery Charge", color="#10b981", linewidth=1.8, linestyle=":")
-    ax1.plot(hours, analysis_df["P_dis_sch_kW"], label="Scheduled Battery Discharge", color="#8b5cf6", linewidth=1.8, linestyle="-.")
-    if analysis_df["P_curt_sch_kW"].max() > 0.01:
-        ax1.plot(hours, analysis_df["P_curt_sch_kW"], label="PV Curtailment", color="#6b7280", linewidth=1.5, linestyle="--")
+    hours = np.arange(len(time_index)) / 4.0  # 0 to 23.75 hours
+    fig, (ax1, ax2, ax3) = plt.subplots(
+        3, 1, figsize=(15, 11.2), sharex=True,
+        gridspec_kw={'height_ratios': [2.4, 1.35, 1.1], 'hspace': 0.32}
+    )
 
-    date_lbl = f" [{start_date}]" if start_date else ""
-    ax1.set_ylabel("Power (kW)", fontsize=10, fontweight="bold")
+    # ---------------- PANEL [A]: DAY-AHEAD POWER DISPATCH (STYLE 1) ----------------
+    pv_f = analysis_df["P_PV_forecast_kW"].values
+    load_f = analysis_df["P_load_forecast_kW"].values
+    grid_sch = analysis_df["P_grid_sch_kW"].values
+    p_dis = analysis_df["P_dis_sch_kW"].values
+    p_ch = analysis_df["P_ch_sch_kW"].values
+    p_curt = analysis_df["P_curt_sch_kW"].values
+
+    # Soft shaded PV generation in background
+    ax1.fill_between(hours, 0, pv_f, color="#f59e0b", alpha=0.16, zorder=1)
+    ax1.plot(hours, pv_f, label="Forecast PV", color="#d97706", linewidth=1.8, zorder=2)
+
+    # Signed battery power (+Discharge above 0, -Charge below 0) with continuous enclosing outlines
+    def _enclose_mask(arr, eps=1e-3):
+        active = arr > eps
+        padded = np.pad(active, (1, 1), mode="constant", constant_values=False)
+        return active | padded[:-2] | padded[2:]
+
+    dis_mask = _enclose_mask(p_dis)
+    ax1.fill_between(hours, 0, p_dis, where=dis_mask, color="#7c3aed", alpha=0.22, zorder=2)
+    ax1.plot(hours, np.where(dis_mask, p_dis, np.nan), label="Battery Discharge (+)", color="#7c3aed", linewidth=1.8, zorder=3)
+
+    ch_mask = _enclose_mask(p_ch)
+    ax1.fill_between(hours, 0, -p_ch, where=ch_mask, color="#10b981", alpha=0.22, zorder=2)
+    ax1.plot(hours, np.where(ch_mask, -p_ch, np.nan), label="Battery Charge (−)", color="#059669", linewidth=1.8, zorder=3)
+
+    # Optional scheduled PV curtailment
+    has_curt = float(np.max(p_curt)) > 0.01
+    if has_curt:
+        ax1.plot(hours, p_curt, label="PV Curtailment", color="#64748b", linewidth=1.6, linestyle=":", zorder=3)
+
+    # Crisp foreground lines: Load & Scheduled Grid Import
+    ax1.plot(hours, load_f, label="Forecast Load", color="#dc2626", linewidth=2.2, linestyle="-", zorder=4)
+    ax1.plot(hours, grid_sch, label="Scheduled Grid Import", color="#2563eb", linewidth=2.1, linestyle="--", zorder=5)
+
+    ax1.axhline(0, color="#64748b", linewidth=0.9, zorder=1)
+
+    max_pos = max(float(np.max(pv_f)), float(np.max(load_f)), float(np.max(grid_sch)), float(np.max(p_dis)), 1.0)
+    max_neg = float(np.max(p_ch))
+    y_low = -(max_neg * 1.18) if max_neg > 0.5 else -max_pos * 0.04
+    ax1.set_ylim(y_low, max_pos * 1.12)
+
+    ax1.set_ylabel("Power (kW)", fontsize=10.5, fontweight="bold")
     ax1.set_title(
-        f"Model Predictive Control (24h Day-Ahead Schedule{date_lbl}): {sizing_params['name']}\n"
-        f"Optimal Sizing: {sizing_params['E_B_max']} kWh / {sizing_params['P_B_max']} kW | "
-        f"Total Grid Cost: EUR {summary['total_grid_cost_eur']:.2f} | "
-        f"Battery Degradation: EUR {summary['total_battery_degradation_cost_eur']:.4f} | "
-        f"Solve Time: {summary['solve_time_sec']:.2f}s (IPOPT)",
-        fontsize=12, fontweight="bold", pad=8
+        f"[A] Day-Ahead MPC Power Dispatch — {case_label}{date_lbl}",
+        fontsize=12.5, fontweight="bold", pad=28
     )
-    ax1.grid(True, linestyle="--", alpha=0.5)
-    ax1.legend(loc="upper right", ncol=3, fontsize=9, framealpha=0.9)
+    ax1.grid(True, linestyle=":", alpha=0.55)
+    ax1.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.01),
+        ncol=6 if has_curt else 5,
+        frameon=False,
+        fontsize=9.2 if has_curt else 9.5,
+        columnspacing=1.2,
+    )
 
-    # ---------------- PANEL 2: BATTERY SOC & DERATING ----------------
-    ax2 = axes[1]
-    ax2.plot(hours, analysis_df["SoC_sch"] * 100.0, label="Scheduled SoC (%)", color="#0284c7", linewidth=2.2)
-    ax2.plot(hours, analysis_df["SoC_rt_comp"] * 100.0, label="RT Compensated SoC (%)", color="#0369a1", linewidth=1.8, linestyle="--", alpha=0.8)
-    ax2.axhline(90.0, color="#ef4444", linestyle=":", label="SoC Max (90%)", linewidth=1.2)
-    ax2.axhline(20.0, color="#ef4444", linestyle=":", label="SoC Min (20%)", linewidth=1.2)
-    ax2.fill_between(hours, 20.0, 90.0, color="#0284c7", alpha=0.08)
-    ax2.set_ylabel("State of Charge (%)", fontsize=10, fontweight="bold")
+    # ---------------- PANEL [B]: SCHEDULED BATTERY SOC ----------------
+    ax2.fill_between(hours, 20.0, 90.0, color="#0284c7", alpha=0.08, zorder=1)
+    ax2.axhline(90.0, color="#dc2626", linestyle="--", linewidth=1.15, alpha=0.80, label="SoC Limits (20%, 90%)", zorder=2)
+    ax2.axhline(20.0, color="#dc2626", linestyle="--", linewidth=1.15, alpha=0.80, zorder=2)
+    ax2.plot(hours, analysis_df["SoC_sch"] * 100.0, label="Scheduled SoC (%)", color="#0284c7", linewidth=2.3, zorder=3)
+
+    ax2.set_ylabel("State of Charge (%)", fontsize=10.5, fontweight="bold")
+    ax2.set_title("[B] Scheduled Battery State of Charge", fontsize=11.5, fontweight="bold", pad=24)
     ax2.set_ylim(10, 100)
-    ax2.grid(True, linestyle="--", alpha=0.5)
-    ax2.legend(loc="upper right", ncol=4, fontsize=9, framealpha=0.9)
-
-    # ---------------- PANEL 3: DYNAMIC DEGRADATION PENALTIES ----------------
-    ax3 = axes[2]
-    ax3.plot(hours, analysis_df["C_SoC_eur"] * 1000.0, label="Calendar Aging Cost C_SoC (mEUR/15m)", color="#d97706", linewidth=1.8)
-    ax3.plot(hours, analysis_df["C_DoD_eur"] * 1000.0, label="Cyclic DoD Wear Cost C_DoD (mEUR/15m)", color="#dc2626", linewidth=1.8)
-    ax3.set_ylabel("Wear Cost (mEUR/step)", fontsize=10, fontweight="bold")
-    ax3.grid(True, linestyle="--", alpha=0.5)
-    ax3.legend(loc="upper right", fontsize=9, framealpha=0.9)
-
-    # ---------------- PANEL 4: FORECAST MISMATCH & CASES ----------------
-    ax4 = axes[3]
-    p_err = analysis_df["P_Error_kW"].values
-    surplus_bars = np.where(p_err > 0, p_err, 0)
-    deficit_bars = np.where(p_err < 0, p_err, 0)
-
-    ax4.bar(hours, surplus_bars, width=0.22, color="#10b981", alpha=0.8, label=f"Surplus Error (PV > Load Mismatch: {mismatch_stats['surplus_intervals']} steps)")
-    ax4.bar(hours, deficit_bars, width=0.22, color="#f43f5e", alpha=0.8, label=f"Deficit Error (PV < Load Mismatch: {mismatch_stats['deficit_intervals']} steps)")
-    ax4.axhline(0, color="#475569", linewidth=1.0)
-    ax4.set_ylabel("P_Error (kW)", fontsize=10, fontweight="bold")
-    ax4.set_xlabel(f"Hour of Operation (0 to 24h on {start_date})", fontsize=11, fontweight="bold")
-    ax4.set_title(
-        f"Real-Time Forecast Error Realization: Net DC Mismatch $P_{{Error}}(k) = (\\Delta P_{{PV}} \\cdot \\eta_{{mppt}}) - (\\Delta P_{{load}} / \\eta_{{dc/ac}})$\n"
-        f"Mean Mismatch: {mismatch_stats['mean_p_error_kw']:+.2f} kW | "
-        f"Max Surplus: +{mismatch_stats['max_surplus_kw']:.2f} kW | "
-        f"Max Deficit: -{mismatch_stats['max_deficit_kw']:.2f} kW | "
-        f"Deficit: {mismatch_stats['deficit_intervals']} / Surplus: {mismatch_stats['surplus_intervals']} / Balanced: {mismatch_stats['balanced_intervals']}",
-        fontsize=11, fontweight="bold", pad=6
+    ax2.grid(True, linestyle=":", alpha=0.55)
+    ax2.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.01),
+        ncol=2,
+        frameon=False,
+        fontsize=9.5,
     )
-    ax4.grid(True, linestyle="--", alpha=0.5)
-    ax4.legend(loc="upper right", ncol=2, fontsize=9, framealpha=0.9)
 
-    plt.tight_layout()
-    fig.savefig(save_path, dpi=300)
+    # ---------------- PANEL [C]: DAY-AHEAD ELECTRICITY TARIFF ----------------
+    tariff = analysis_df["tariff_eur_kwh"].values
+    ax3.step(hours, tariff, where="post", color="#0ea5e9", linewidth=2.0, label="Total Tariff (EPEX + TURPE + Taxes)", zorder=3)
+    ax3.fill_between(hours, 0, tariff, step="post", color="#0ea5e9", alpha=0.14, zorder=1)
+    t_min = float(np.min(tariff))
+    t_max = float(np.max(tariff))
+    t_pad = max((t_max - t_min) * 0.25, 0.015)
+    ax3.set_ylim(max(0.0, t_min - t_pad), t_max + t_pad)
+    ax3.set_ylabel("Tariff (EUR/kWh)", fontsize=10.5, fontweight="bold")
+    ax3.set_title("[C] Day-Ahead Electricity Tariff (EPEX Spot + TURPE + Taxes)", fontsize=11.5, fontweight="bold", pad=8)
+    ax3.set_xlabel("Hour of the Day", fontsize=11, fontweight="bold")
+    ax3.set_xlim(0, 24)
+    ax3.set_xticks(np.arange(0, 25, 2))
+    ax3.grid(True, linestyle=":", alpha=0.55)
+
+    fig.subplots_adjust(left=0.065, right=0.985, top=0.93, bottom=0.06, hspace=0.34)
+    fig.savefig(save_path, dpi=220)
     plt.close(fig)
     print(f"Saved publication-quality MPC chart to {save_path}")
 

@@ -181,11 +181,7 @@
                 </div>
 
                 <!-- Sizing KPIs -->
-                <div class="kpi-grid kpi-grid-4">
-                    <div class="kpi-card">
-                        <span class="kpi-label">Active Case</span>
-                        <span class="kpi-value val-cyan active-case-name">Supermarket Facility</span>
-                    </div>
+                <div class="kpi-grid kpi-grid-6">
                     <div class="kpi-card">
                         <span class="kpi-label">Optimal Capacity (E_B_max)</span>
                         <span class="kpi-value" id="s1-capacity">-- kWh</span>
@@ -194,9 +190,17 @@
                         <span class="kpi-label">Optimal Power (P_B_max)</span>
                         <span class="kpi-value" id="s1-power">-- kW</span>
                     </div>
+                    <div class="kpi-card" title="Upfront Battery + Inverter Investment (500 EUR/kWh + 100 EUR/kW)">
+                        <span class="kpi-label">Battery CAPEX</span>
+                        <span class="kpi-value val-cyan" id="s1-capex">-- &euro;</span>
+                    </div>
                     <div class="kpi-card">
                         <span class="kpi-label">Annualized Cost (CAPEX+OPEX)</span>
                         <span class="kpi-value val-amber" id="s1-cost">-- &euro;</span>
+                    </div>
+                    <div class="kpi-card" title="Simple Payback Period = Battery CAPEX / Full-Year OPEX Saved (15-year battery lifetime)">
+                        <span class="kpi-label">Est. Payback (15 yr Life)</span>
+                        <span class="kpi-value small-val val-green" id="s1-payback">-- yrs</span>
                     </div>
                 </div>
 
@@ -363,8 +367,8 @@
                     <div class="kpi-card"><span class="kpi-label">24h Grid Import</span><span class="kpi-value" id="s3-grid-energy">-- kWh</span></div>
                     <div class="kpi-card"><span class="kpi-label">24h Grid Cost</span><span class="kpi-value val-amber" id="s3-grid-cost">--</span></div>
                     <div class="kpi-card"><span class="kpi-label">Battery Wear Cost</span><span class="kpi-value val-red" id="s3-deg-cost">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Mean Forecast Error</span><span class="kpi-value val-cyan" id="s3-error">-- kW</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Interval Regimes</span><span class="kpi-value small-val" id="s3-cases">--</span></div>
+                    <div class="kpi-card" title="Grid energy avoided by MPC + Battery compared to PV-Only (no battery)"><span class="kpi-label">Energy Saved (MPC)</span><span class="kpi-value val-green" id="s3-energy-saved">--</span></div>
+                    <div class="kpi-card" title="Net 24h operational cost saved by MPC + Battery vs. PV-Only (after subtracting battery wear)"><span class="kpi-label">Net Cost Saved</span><span class="kpi-value val-green" id="s3-cost-saved">--</span></div>
                 </div>
 
                 <!-- Optional 3-Case Comparison Table -->
@@ -373,7 +377,7 @@
                     <div class="table-responsive">
                         <table class="data-table" id="s3-compare-table">
                             <thead>
-                                <tr><th>Case</th><th>Date</th><th>Sizing</th><th>Grid Import</th><th>Grid Cost</th><th>Degradation</th><th>Mean P_Error</th></tr>
+                                <tr><th>Case</th><th>Date</th><th>Sizing</th><th>Grid Import</th><th>Grid Cost</th><th>Energy Saved</th><th>Net Cost Saved</th></tr>
                             </thead>
                             <tbody></tbody>
                         </table>
@@ -383,7 +387,7 @@
                 <!-- MPC Schedule Graph -->
                 <div class="viz-card">
                     <div class="viz-card-header">
-                        <h3>24-Hour MPC Dispatch &amp; Forecast Mismatch Schedule (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <h3>24-Hour Day-Ahead MPC Dispatch Schedule (<span class="active-case-name">Supermarket Facility</span>)</h3>
                         <button class="btn-ghost-sm" onclick="loadMPCMetrics()">↻ Refresh</button>
                     </div>
                     <div class="viz-stage">
@@ -430,10 +434,10 @@
                 <div class="kpi-grid kpi-grid-6">
                     <div class="kpi-card"><span class="kpi-label">24h RT Grid Cost</span><span class="kpi-value val-amber" id="s4-grid-cost">--</span></div>
                     <div class="kpi-card"><span class="kpi-label">MPC Planned Cost</span><span class="kpi-value" id="s4-mpc-cost">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Battery Wear Cost</span><span class="kpi-value val-red" id="s4-deg-cost">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">PV Curtailed</span><span class="kpi-value val-cyan" id="s4-curt">-- kWh</span></div>
-                    <div class="kpi-card"><span class="kpi-label">DC Bus Balance</span><span class="kpi-value val-green" id="s4-balance">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Interval Cases</span><span class="kpi-value small-val" id="s4-cases">--</span></div>
+                    <div class="kpi-card" title="Actual 24h net cost &amp; grid energy saved by MPC + RT vs. Actual PV-Only (after subtracting battery wear)"><span class="kpi-label">Realized Net Saved</span><span class="kpi-value small-val val-green" id="s4-realized-saved">--</span></div>
+                    <div class="kpi-card" title="Solar energy curtailed to enforce zero re-injection and % of available PV actually utilized"><span class="kpi-label">PV Curtailed / Used</span><span class="kpi-value small-val val-cyan" id="s4-curt">--</span></div>
+                    <div class="kpi-card" title="Maximum 15-min grid import power in RT vs. MPC schedule"><span class="kpi-label">Peak Grid Power</span><span class="kpi-value small-val" id="s4-peak-grid">--</span></div>
+                    <div class="kpi-card" title="End-of-day battery State of Charge in RT vs. MPC plan (stored energy carried over to tomorrow)"><span class="kpi-label">Final SoC (RT / MPC)</span><span class="kpi-value small-val" id="s4-final-soc">--</span></div>
                 </div>
 
                 <!-- Optional 3-Case RT Comparison -->
@@ -442,17 +446,17 @@
                     <div class="table-responsive">
                         <table class="data-table" id="s4-compare-table">
                             <thead>
-                                <tr><th>Case</th><th>Date</th><th>RT Grid Cost</th><th>MPC Cost</th><th>Degradation</th><th>PV Curtailed</th><th>Max Residual</th></tr>
+                                <tr><th>Case</th><th>Date</th><th>RT Grid Cost</th><th>MPC Cost</th><th>PV Curtailed / Used</th><th>Peak Grid</th><th>Realized Net Saved</th></tr>
                             </thead>
                             <tbody></tbody>
                         </table>
                     </div>
                 </div>
 
-                <!-- RT 5-Panel Graph -->
+                <!-- RT 4-Panel Graph -->
                 <div class="viz-card">
                     <div class="viz-card-header">
-                        <h3>24-Hour Closed-Loop Real-Time Compensation (5-Panel Analysis &mdash; <span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <h3>24-Hour Closed-Loop Real-Time Compensation (<span class="active-case-name">Supermarket Facility</span>)</h3>
                         <button class="btn-ghost-sm" onclick="loadRTMetrics()">↻ Refresh</button>
                     </div>
                     <div class="viz-stage">
@@ -499,7 +503,7 @@
                     <div class="opt-left">
                         <span class="opt-label">Control Mode:</span>
                         <select id="opendss-source-select" class="sim-select" onchange="updateOpenDSSModeDescription()">
-                            <option value="rt" selected>Mode B — RT Closed-Loop (Recommended: OpenDSS Sense &rarr; MPC + 4-Layer RT)</option>
+                            <option value="rt" selected>Mode C — RT Closed-Loop (Recommended: OpenDSS Sense &rarr; MPC + 4-Layer RT)</option>
                             <option value="mpc">Mode B — Day-Ahead MPC Schedule + %Pmpp Curtailment</option>
                             <option value="loadshape">Mode A — Autonomous Local Greedy BMS (No MPC)</option>
                         </select>
@@ -511,18 +515,17 @@
                     </div>
                 </div>
                 <div class="info-callout" id="opendss-mode-banner">
-                    <strong>Mode B (RT Closed-Loop):</strong> Writes the selected day's 96-step PV &amp; Load profiles into OpenDSS-G `LoadShape.dss`, probes uncurtailed values at `+7.5m`, computes 4-layer RT compensation against MPC, and dispatches Battery &amp; `%Pmpp` commands at `+15m`.
+                    <strong>Mode C (RT Closed-Loop):</strong> Writes the selected day's 96-step PV &amp; Load profiles into OpenDSS-G `LoadShape.dss`, probes uncurtailed values at `+7.5m`, computes 4-layer RT compensation against MPC, and dispatches Battery &amp; `%Pmpp` commands at `+15m`.
                 </div>
                 <div class="toast-inline hidden" id="dss-load-feedback"></div>
 
                 <!-- Active Case OpenDSS KPIs -->
                 <div class="kpi-grid kpi-grid-6">
-                    <div class="kpi-card"><span class="kpi-label">Nominal / Peak Load</span><span class="kpi-value" id="s5-load">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Control Mode / Date</span><span class="kpi-value small-val val-cyan" id="s5-source">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Peak PV (Avail &rarr; Disp)</span><span class="kpi-value" id="s5-pv">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Curtailed / Grid Import</span><span class="kpi-value val-amber" id="s5-energy">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Zero Re-Injection Check</span><span class="kpi-value val-green" id="s5-pcc">--</span></div>
-                    <div class="kpi-card"><span class="kpi-label">Common Bus Voltage</span><span class="kpi-value" id="s5-volt">-- pu</span></div>
+                    <div class="kpi-card" title="Maximum 15-min load observed on the simulated day vs. installed circuit rating in Master.dss"><span class="kpi-label">Day Peak Load</span><span class="kpi-value small-val" id="s5-load">--</span></div>
+                    <div class="kpi-card" title="Total 24h electrical energy imported through the PCC under AC power flow"><span class="kpi-label">24h AC Grid Import</span><span class="kpi-value val-amber" id="s5-grid-energy">--</span></div>
+                    <div class="kpi-card" title="Maximum 15-min grid import power at the Point of Common Coupling (PCC)"><span class="kpi-label">Peak Grid Power (PCC)</span><span class="kpi-value" id="s5-peak-grid">--</span></div>
+                    <div class="kpi-card" title="Solar energy curtailed via %Pmpp to prevent reverse flow, and % of available PV utilized"><span class="kpi-label">PV Curtailed / Used</span><span class="kpi-value small-val val-cyan" id="s5-curt">--</span></div>
+                    <div class="kpi-card" title="24h minimum to maximum Common Bus voltage in per-unit (EN 50160 safe band: 0.95 – 1.05 pu)"><span class="kpi-label">Bus Voltage (Min–Max)</span><span class="kpi-value small-val val-green" id="s5-volt">--</span></div>
                 </div>
 
                 <!-- Optional 3-Case OpenDSS Comparison -->
@@ -531,7 +534,7 @@
                     <div class="table-responsive">
                         <table class="data-table" id="s5-compare-table">
                             <thead>
-                                <tr><th>Case</th><th>Date</th><th>Mode</th><th>Peak PV Disp.</th><th>Curtailed</th><th>Grid Import</th><th>Min PCC</th><th>V_common (pu)</th></tr>
+                                <tr><th>Case</th><th>Date</th><th>Mode</th><th>Peak Grid (PCC)</th><th>Curtailed / Used</th><th>Grid Import</th><th>Min PCC</th><th>V_common (Min–Max)</th></tr>
                             </thead>
                             <tbody></tbody>
                         </table>
@@ -541,7 +544,11 @@
                 <!-- OpenDSS Graphs -->
                 <div class="viz-card">
                     <div class="viz-card-header">
-                        <h3>OpenDSS-G AC Power Flow Visualizations (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <h3>OpenDSS-G AC Power Flow Visualizations (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                            <span class="status-badge idle" id="s5-run-badge">Last Run: --</span>
+                            <span class="status-badge idle" id="s5-pcc-badge">Zero Export: --</span>
+                        </div>
                         <div class="sub-tabs" id="s5-viz-tabs">
                             <button class="sub-tab active" data-viz="dash" onclick="switchStep5Viz('dash')">📊 96-Step Curtailment Dashboard</button>
                             <button class="sub-tab" data-viz="classic" onclick="switchStep5Viz('classic')">⚡ Classic 4-Figure Grid View</button>

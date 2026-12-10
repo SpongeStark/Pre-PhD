@@ -379,6 +379,20 @@ def run_rt_compensation(
     rt_dis_kwh = float(np.sum(p_dis_rt * dt))
     rt_ch_kwh = float(np.sum(p_ch_rt * dt))
 
+    # Realized Savings & PV Utilization vs. Actual PV-Only Baseline (No Battery / No MPC, zero re-injection)
+    pv_act_dc = (pv_actual / eta_pvinverter) * eta_mppt
+    load_act_dc = load_actual / eta_dcac
+    pv_avail_kwh = float(np.sum(pv_act_dc * dt))
+    pv_utilization_pct = (max(0.0, pv_avail_kwh - rt_curt_kwh) / pv_avail_kwh * 100.0) if pv_avail_kwh > 1e-6 else 100.0
+
+    p_grid_no_bat_act = np.maximum(0.0, load_act_dc - pv_act_dc) / eta_acdc
+    baseline_act_grid_kwh = float(np.sum(p_grid_no_bat_act * dt))
+    baseline_act_grid_cost = float(np.sum(p_grid_no_bat_act * dt * tariffs))
+    realized_energy_saved_kwh = baseline_act_grid_kwh - rt_grid_kwh
+    realized_energy_saved_pct = (realized_energy_saved_kwh / baseline_act_grid_kwh * 100.0) if baseline_act_grid_kwh > 1e-6 else 0.0
+    realized_net_cost_saved_eur = baseline_act_grid_cost - (rt_grid_cost + rt_deg_cost)
+    realized_net_cost_saved_pct = (realized_net_cost_saved_eur / baseline_act_grid_cost * 100.0) if baseline_act_grid_cost > 1e-6 else 0.0
+
     # Build complete timeseries dataframe
     rt_df = pd.DataFrame({
         "timestamp": time_index.strftime("%Y-%m-%d %H:%M:%S"),
@@ -424,7 +438,8 @@ def run_rt_compensation(
             "battery_discharged_kwh": round(float(np.sum(p_dis_sch * dt)), 2),
             "battery_charged_kwh": round(float(np.sum(p_ch_sch * dt)), 2),
             "degradation_cost_eur": round(mpc_deg_cost, 4),
-            "total_cost_eur": round(mpc_grid_cost + mpc_deg_cost, 2)
+            "total_cost_eur": round(mpc_grid_cost + mpc_deg_cost, 2),
+            "final_soc": round(float(soc_sch[-1]), 4)
         },
         "real_time_actual": {
             "grid_energy_kwh": round(rt_grid_kwh, 2),
@@ -436,7 +451,15 @@ def run_rt_compensation(
             "degradation_cost_eur": round(rt_deg_cost, 4),
             "total_cost_eur": round(rt_grid_cost + rt_deg_cost, 2),
             "curtailed_solar_kwh": round(rt_curt_kwh, 2),
-            "final_soc": round(float(soc_rt[-1]), 4)
+            "pv_available_kwh": round(pv_avail_kwh, 2),
+            "pv_utilization_pct": round(pv_utilization_pct, 1),
+            "final_soc": round(float(soc_rt[-1]), 4),
+            "baseline_grid_energy_kwh": round(baseline_act_grid_kwh, 2),
+            "baseline_grid_cost_eur": round(baseline_act_grid_cost, 2),
+            "energy_saved_kwh": round(realized_energy_saved_kwh, 2),
+            "energy_saved_pct": round(realized_energy_saved_pct, 1),
+            "net_cost_saved_eur": round(realized_net_cost_saved_eur, 2),
+            "net_cost_saved_pct": round(realized_net_cost_saved_pct, 1)
         },
         "comparison_delta": {
             "grid_cost_delta_eur": round(rt_grid_cost - mpc_grid_cost, 2),
@@ -466,86 +489,134 @@ def run_rt_compensation(
 
 def plot_rt_results(mode: str, time_index: pd.DatetimeIndex, rt_df: pd.DataFrame, sizing: dict, summary: dict, save_path: Path):
     """
-    Generates high-resolution 5-panel dashboard plot:
-      Panel 1: Solar Generation & Load Demand (Forecast vs. Actual)
-      Panel 2: DC Bus Net Forecast Mismatch (Raw, Filtered, Deadband)
-      Panel 3: Battery Power Dispatch (MPC Planned vs. RT Actual)
-      Panel 4: State of Charge (SoC Planned vs. RT Actual)
-      Panel 5: Grid Import & Solar Curtailment (MPC Planned vs. RT Actual)
+    Generates a clean 4-panel Real-Time Secondary Control visualization:
+      [A] PV & Load Profiles (Actual vs. Day-Ahead Forecast)
+      [B] Battery Power Dispatch (+Discharge / -Charge: RT Actual vs. MPC Planned)
+      [C] Battery State of Charge (%: RT Actual vs. MPC Planned)
+      [D] Grid Import (+) & PV Curtailment (-): RT Actual vs. MPC Planned
     """
-    fig, axes = plt.subplots(5, 1, figsize=(15, 16), sharex=True)
-    fig.patch.set_facecolor("#ffffff")
-    for ax in axes:
-        ax.set_facecolor("#ffffff")
-        ax.grid(True, linestyle="--", alpha=0.6, color="#e2e8f0")
-        ax.tick_params(colors="#1e293b", labelsize=9)
-        for spine in ax.spines.values():
-            spine.set_color("#cbd5e1")
-
+    case_titles = {
+        "supermarket": "Supermarket Facility",
+        "ev": "Lidl Commercial EV",
+        "caltech_ev": "Caltech Campus EV",
+    }
+    case_label = case_titles.get(mode, sizing.get("name", mode))
     date_str = summary.get("date", "")
-    hrs_total = int(summary.get("horizon_hours", 24))
-    steps_total = int(summary.get("horizon_steps", 96))
+    date_lbl = f" ({date_str})" if date_str else ""
 
-    # Panel 1: Generation & Load
-    ax1 = axes[0]
-    ax1.plot(time_index, rt_df["P_PV_actual_kW"], color="#d97706", linewidth=1.8, label="PV Actual (Meas)")
-    ax1.plot(time_index, rt_df["P_PV_forecast_kW"], color="#f59e0b", linestyle="--", linewidth=1.4, alpha=0.9, label="PV Forecast (Day-Ahead)")
-    ax1.plot(time_index, rt_df["P_load_actual_kW"], color="#dc2626", linewidth=1.8, label="Load Actual (Meas)")
-    ax1.plot(time_index, rt_df["P_load_forecast_kW"], color="#f87171", linestyle="--", linewidth=1.4, alpha=0.9, label="Load Forecast (Day-Ahead)")
-    ax1.set_ylabel("Power (kW)", color="#0f172a", fontsize=10, fontweight="bold")
-    ax1.set_title(
-        f"Real-Time Secondary Control ({hrs_total}h / {steps_total} Steps | Date: {date_str}): {sizing['name']}",
-        color="#0f172a", fontsize=12, fontweight="bold", pad=8
+    hours = np.arange(len(time_index)) / 4.0  # 0 to 23.75 hours
+
+    fig, (ax1, ax2, ax3, ax4) = plt.subplots(
+        4, 1, figsize=(15, 13.4), sharex=True,
+        gridspec_kw={'height_ratios': [1.85, 1.35, 1.35, 1.55], 'hspace': 0.36}
     )
-    ax1.legend(loc="upper right", framealpha=0.95, facecolor="#ffffff", edgecolor="#cbd5e1", labelcolor="#0f172a", fontsize=8)
+    fig.patch.set_facecolor("#ffffff")
+    for ax in (ax1, ax2, ax3, ax4):
+        ax.set_facecolor("#ffffff")
+        ax.grid(True, linestyle=":", alpha=0.55, color="#cbd5e1")
+        ax.tick_params(colors="#1e293b", labelsize=9.5)
+        for spine in ax.spines.values():
+            spine.set_color("#94a3b8")
 
-    # Panel 2: DC Bus Forecast Error
-    ax2 = axes[1]
-    ax2.plot(time_index, rt_df["P_Error_raw_kW"], color="#94a3b8", linewidth=1.0, alpha=0.7, label="P_Error Raw Mismatch")
-    ax2.plot(time_index, rt_df["P_Error_filtered_kW"], color="#0284c7", linewidth=1.8, label="P_Error Filtered (3-State History)")
-    ax2.axhline(0.5, color="#059669", linestyle=":", linewidth=1.2, label="Deadband (+/-0.5 kW)")
-    ax2.axhline(-0.5, color="#059669", linestyle=":", linewidth=1.2)
-    ax2.axhline(0.0, color="#64748b", linestyle="-", linewidth=0.8)
-    ax2.fill_between(time_index, -0.5, 0.5, color="#10b981", alpha=0.15)
-    ax2.set_ylabel("DC Mismatch (kW)", color="#0f172a", fontsize=10, fontweight="bold")
-    ax2.legend(loc="upper right", framealpha=0.95, facecolor="#ffffff", edgecolor="#cbd5e1", labelcolor="#0f172a", fontsize=8)
+    # Helper to draw continuous solid outline enclosing active (> eps) regions down to 0
+    def _enclose_mask(arr, eps=1e-3):
+        active = arr > eps
+        padded = np.pad(active, (1, 1), mode="constant", constant_values=False)
+        return active | padded[:-2] | padded[2:]
 
-    # Panel 3: Battery Power Dispatch (MPC vs RT)
-    ax3 = axes[2]
-    p_bat_sch = rt_df["P_dis_sch_kW"] - rt_df["P_ch_sch_kW"]
-    p_bat_rt = rt_df["P_dis_rt_kW"] - rt_df["P_ch_rt_kW"]
-    ax3.plot(time_index, p_bat_sch, color="#7c3aed", linestyle="--", linewidth=1.5, label="MPC Net Battery (Planned)")
-    ax3.plot(time_index, p_bat_rt, color="#9333ea", linewidth=1.8, label="RT Compensated Battery (Actual)")
-    ax3.axhline(sizing["P_B_max"], color="#dc2626", linestyle=":", linewidth=1.0, label=f"+P_B_max ({sizing['P_B_max']:.1f} kW)")
-    ax3.axhline(-sizing["P_B_max"], color="#2563eb", linestyle=":", linewidth=1.0, label=f"-P_B_max (-{sizing['P_B_max']:.1f} kW)")
-    ax3.set_ylabel("Battery P (kW)", color="#0f172a", fontsize=10, fontweight="bold")
-    ax3.legend(loc="upper right", framealpha=0.95, facecolor="#ffffff", edgecolor="#cbd5e1", labelcolor="#0f172a", fontsize=8)
+    # Consistent RT vs. MPC palette across all comparison panels
+    MPC_COLOR = "#64748b"   # Muted slate dashed = MPC Planned
+    RT_COLOR = "#0284c7"    # Bold deep blue/teal solid = RT Actual
 
-    # Panel 4: Battery State of Charge
-    ax4 = axes[3]
-    ax4.plot(time_index, rt_df["SoC_sch"], color="#7c3aed", linestyle="--", linewidth=1.5, label="MPC Planned SoC")
-    ax4.plot(time_index, rt_df["SoC_rt"], color="#059669", linewidth=2.0, label="RT Dynamic SoC")
-    ax4.axhline(0.90, color="#dc2626", linestyle=":", linewidth=1.0, label="Max Limit (90%)")
-    ax4.axhline(0.20, color="#d97706", linestyle=":", linewidth=1.0, label="Min Safety (20%)")
-    ax4.set_ylabel("Battery SoC", color="#0f172a", fontsize=10, fontweight="bold")
-    ax4.set_ylim(0.15, 0.95)
-    ax4.legend(loc="upper right", framealpha=0.95, facecolor="#ffffff", edgecolor="#cbd5e1", labelcolor="#0f172a", fontsize=8)
+    # ---------------- PANEL [A]: PV & LOAD (+kW, WARM AMBER PV VS. COOL INDIGO LOAD) ----------------
+    pv_act = rt_df["P_PV_actual_kW"].values
+    pv_f = rt_df["P_PV_forecast_kW"].values
+    ld_act = rt_df["P_load_actual_kW"].values
+    ld_f = rt_df["P_load_forecast_kW"].values
 
-    # Panel 5: Grid Import & Curtailment
-    ax5 = axes[4]
-    ax5.plot(time_index, rt_df["P_grid_sch_kW"], color="#475569", linestyle="--", linewidth=1.4, label="MPC Grid Import (Planned)")
-    ax5.plot(time_index, rt_df["P_grid_rt_kW"], color="#0284c7", linewidth=1.8, label="RT Grid Import (Actual)")
-    ax5.plot(time_index, rt_df["P_curt_rt_kW"], color="#db2777", linewidth=1.5, label="RT PV Curtailment (Throttled)")
-    ax5.set_ylabel("Grid / Curt (kW)", color="#0f172a", fontsize=10, fontweight="bold")
-    ax5.set_xlabel(f"Operational Time Horizon (15-Minute Intervals on {date_str})", color="#0f172a", fontsize=10, fontweight="bold")
-    ax5.legend(loc="upper right", framealpha=0.95, facecolor="#ffffff", edgecolor="#cbd5e1", labelcolor="#0f172a", fontsize=8)
+    # PV Generation (Warm Amber/Orange family)
+    ax1.plot(hours, pv_act, color="#f59e0b", linewidth=2.0, label="PV Actual", zorder=3)
+    ax1.plot(hours, pv_f, color="#c2410c", linestyle="--", linewidth=2.0, label="PV Forecast", zorder=5)
 
-    ax5.xaxis.set_major_formatter(mdates.DateFormatter("%b %d\n%H:%M"))
+    # Load Demand (Cool Navy/Indigo family — opposite hue from PV)
+    ax1.plot(hours, ld_act, color="#1e3a8a", linewidth=2.1, label="Load Actual", zorder=4)
+    ax1.plot(hours, ld_f, color="#6366f1", linestyle="-.", linewidth=2.0, label="Load Forecast", zorder=6)
 
-    plt.tight_layout()
+    max_p1 = max(float(np.max(pv_act)), float(np.max(pv_f)), float(np.max(ld_act)), float(np.max(ld_f)), 1.0)
+    ax1.set_ylim(-max_p1 * 0.03, max_p1 * 1.12)
+    ax1.set_ylabel("Power (kW)", color="#0f172a", fontsize=10.5, fontweight="bold")
+    ax1.set_title(
+        f"[A] RT Secondary Control — {case_label}{date_lbl}",
+        color="#0f172a", fontsize=12.5, fontweight="bold", pad=26
+    )
+    ax1.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=4, frameon=False, fontsize=9.5)
+
+    # ---------------- PANEL [B]: BATTERY POWER DISPATCH ----------------
+    p_bat_sch = (rt_df["P_dis_sch_kW"] - rt_df["P_ch_sch_kW"]).values
+    p_bat_rt = (rt_df["P_dis_rt_kW"] - rt_df["P_ch_rt_kW"]).values
+    p_b_max = float(sizing["P_B_max"])
+
+    LIMIT_COLOR = "#dc2626"
+    ax2.axhline(0.0, color="#64748b", linewidth=0.85, zorder=1)
+    ax2.axhline(p_b_max, color=LIMIT_COLOR, linestyle="--", linewidth=1.15, alpha=0.80, label="Inverter Limits (±P_B,max)", zorder=2)
+    ax2.axhline(-p_b_max, color=LIMIT_COLOR, linestyle="--", linewidth=1.15, alpha=0.80, zorder=2)
+    ax2.plot(hours, p_bat_sch, color=MPC_COLOR, linestyle="--", linewidth=1.6, label="MPC Planned", zorder=3)
+    ax2.plot(hours, p_bat_rt, color=RT_COLOR, linewidth=2.1, label="RT Actual", zorder=4)
+
+    lim_p2 = max(p_b_max, float(np.max(np.abs(p_bat_rt))), float(np.max(np.abs(p_bat_sch))), 0.5)
+    ax2.set_ylim(-lim_p2 * 1.16, lim_p2 * 1.16)
+    ax2.set_ylabel("Battery Power (kW)", color="#0f172a", fontsize=10.5, fontweight="bold")
+    ax2.set_title("[B] Battery Power Dispatch", color="#0f172a", fontsize=11.5, fontweight="bold", pad=24)
+    ax2.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False, fontsize=9.5)
+
+    # ---------------- PANEL [C]: BATTERY STATE OF CHARGE (%) ----------------
+    soc_sch_pct = rt_df["SoC_sch"].values * 100.0
+    soc_rt_pct = rt_df["SoC_rt"].values * 100.0
+
+    ax3.fill_between(hours, 20.0, 90.0, color=RT_COLOR, alpha=0.07, zorder=1)
+    ax3.axhline(90.0, color=LIMIT_COLOR, linestyle="--", linewidth=1.15, alpha=0.80, label="SoC Limits (20%, 90%)", zorder=2)
+    ax3.axhline(20.0, color=LIMIT_COLOR, linestyle="--", linewidth=1.15, alpha=0.80, zorder=2)
+    ax3.plot(hours, soc_sch_pct, color=MPC_COLOR, linestyle="--", linewidth=1.6, label="MPC Planned", zorder=3)
+    ax3.plot(hours, soc_rt_pct, color=RT_COLOR, linewidth=2.2, label="RT Actual", zorder=4)
+
+    ax3.set_ylabel("State of Charge (%)", color="#0f172a", fontsize=10.5, fontweight="bold")
+    ax3.set_title("[C] Battery State of Charge", color="#0f172a", fontsize=11.5, fontweight="bold", pad=24)
+    ax3.set_ylim(10, 100)
+    ax3.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False, fontsize=9.5)
+
+    # ---------------- PANEL [D]: GRID IMPORT & PV CURTAILMENT ----------------
+    grid_sch = rt_df["P_grid_sch_kW"].values
+    grid_rt = rt_df["P_grid_rt_kW"].values
+    curt_rt = rt_df["P_curt_rt_kW"].values
+
+    ax4.axhline(0.0, color="#64748b", linewidth=0.9, zorder=1)
+    ax4.fill_between(hours, 0, grid_rt, color=RT_COLOR, alpha=0.10, zorder=1)
+    ax4.plot(hours, grid_sch, color=MPC_COLOR, linestyle="--", linewidth=1.6, label="MPC Grid Import", zorder=3)
+    ax4.plot(hours, grid_rt, color=RT_COLOR, linewidth=2.1, label="RT Grid Import", zorder=4)
+
+    curt_mask = _enclose_mask(curt_rt)
+    has_curt = bool(np.any(curt_mask))
+    if has_curt:
+        ax4.fill_between(hours, 0, -curt_rt, where=curt_mask, color="#e11d48", alpha=0.22, zorder=2)
+        ax4.plot(hours, np.where(curt_mask, -curt_rt, np.nan), color="#be123c", linewidth=1.8, label="RT PV Curtailment", zorder=3)
+    else:
+        ax4.plot([], [], color="#be123c", linewidth=1.8, label="RT PV Curtailment [None]")
+
+    max_grid = max(float(np.max(grid_rt)), float(np.max(grid_sch)), 1.0)
+    max_curt = float(np.max(curt_rt))
+    y_low_d = -(max_curt * 1.18) if max_curt > 0.5 else -max_grid * 0.05
+    ax4.set_ylim(y_low_d, max_grid * 1.14)
+    ax4.set_ylabel("Power (kW)", color="#0f172a", fontsize=10.5, fontweight="bold")
+    ax4.set_title("[D] Grid Import & Real-Time PV Curtailment", color="#0f172a", fontsize=11.5, fontweight="bold", pad=24)
+    ax4.set_xlabel("Hour of the Day", color="#0f172a", fontsize=11, fontweight="bold")
+    ax4.set_xlim(0, 24)
+    ax4.set_xticks(np.arange(0, 25, 2))
+    ax4.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False, fontsize=9.5)
+
+    fig.subplots_adjust(left=0.065, right=0.985, top=0.945, bottom=0.045, hspace=0.38)
     plt.savefig(save_path, dpi=200, facecolor="#ffffff", edgecolor="none")
     plt.close()
-    print(f"Saved 5-panel RT schedule visualization to {save_path}")
+    print(f"Saved 4-panel RT schedule visualization to {save_path}")
 
 
 def run_rt_pipeline(

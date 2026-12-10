@@ -519,6 +519,10 @@ class OpenDSSGDSTCPController:
         df_res.to_csv(csv_out, index=False)
 
         min_pcc = float(np.min(PCCkW))
+        peak_grid_pcc = float(np.max(np.maximum(0.0, PCCkW)))
+        total_pv_avail_kwh = float(np.sum(np.maximum(0.0, PVkW_avail)) * dt_hours)
+        total_pv_curt_kwh = float(np.sum(CurtkW) * dt_hours)
+        pv_util_pct = (max(0.0, total_pv_avail_kwh - total_pv_curt_kwh) / total_pv_avail_kwh * 100.0) if total_pv_avail_kwh > 1e-6 else 100.0
         summary = {
             "protocol": "DSTCP (127.0.0.1:6345) — Time-Mode stepIn()",
             "mode": mode,
@@ -530,9 +534,12 @@ class OpenDSSGDSTCPController:
             "elapsed_sec": round(elapsed, 2),
             "installed_load_kw": nom_kw,
             "peak_load_kw": round(float(np.max(EVkW)), 2),
+            "peak_grid_pcc_kw": round(peak_grid_pcc, 2),
             "peak_pv_avail_clipped_kw": round(float(np.max(PVkW_avail)), 2),
             "peak_pv_dispatched_kw": round(float(np.max(PVkW)), 2),
-            "total_pv_curtailed_kwh": round(float(np.sum(CurtkW) * dt_hours), 2),
+            "total_pv_avail_kwh": round(total_pv_avail_kwh, 2),
+            "total_pv_curtailed_kwh": round(total_pv_curt_kwh, 2),
+            "pv_utilization_pct": round(pv_util_pct, 1),
             "total_grid_imported_kwh": round(float(np.sum(np.maximum(0.0, PCCkW)) * dt_hours), 2),
             "min_pcc_kw": round(min_pcc, 4),
             "zero_reinjection_passed": bool(min_pcc >= -0.05),

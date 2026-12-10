@@ -332,102 +332,123 @@ def run_tuning_benchmark(targets=None, models=None, n_trials=20, eval_days=7):
 
 def plot_tuning_dashboard(comp_df: pd.DataFrame, save_path: Path):
     """
-    Generates a 4-panel dashboard visualizing the impact of Optuna hyperparameter optimization.
+    Generates a clean 2-panel dashboard (R² and MAE in kW) comparing Default vs.
+    Optuna-Tuned models across all targets on the unseen 7-day test set.
     """
-    fig, axes = plt.subplots(2, 2, figsize=(16, 11))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.5, 5.8))
     fig.patch.set_facecolor("#0f172a")
-    for ax in axes.flat:
+    for ax in (ax1, ax2):
         ax.set_facecolor("#1e293b")
-        ax.grid(True, linestyle="--", alpha=0.3, color="#64748b")
+        ax.grid(True, axis="y", linestyle="--", alpha=0.3, color="#64748b", zorder=0)
         ax.tick_params(colors="#cbd5e1", labelsize=10)
         for spine in ax.spines.values():
             spine.set_color("#334155")
-            
-    fig.suptitle("Systematic Hyperparameter Optimization: Default vs. Optuna-Tuned Forecasters (7-Day Unseen Test)",
-                 color="#f8fafc", fontsize=14, fontweight="bold", y=0.98)
 
-    targets = comp_df["target_key"].unique()
-    target_labels = [TARGET_CONFIGS[t]["name"] for t in targets]
+    fig.suptitle(
+        "Optuna Hyperparameter Tuning: Default vs. Tuned Forecasters (7-Day Unseen Test)",
+        color="#f8fafc", fontsize=14, fontweight="bold", y=0.96
+    )
+
+    targets = list(comp_df["target_key"].unique())
+    short_labels = {
+        "pv": "Solar PV\nGeneration",
+        "con": "Supermarket\nLoad (CON)",
+        "ev": "Lidl Commercial\nEV Chargers",
+        "caltech": "Caltech Campus\nEV Fleet",
+    }
+    target_labels = [short_labels.get(t, TARGET_CONFIGS[t]["name"]) for t in targets]
     x = np.arange(len(targets))
-    width = 0.20
+    width = 0.17
+    gap = 0.04  # small visual gap between LGBM pair and XGB pair
 
-    # Panel 1: R2 Score Comparison (LGBM & XGB)
-    ax1 = axes[0, 0]
-    lgbm_def_r2 = comp_df[comp_df["model"] == "LGBM"]["default_r2"].values
-    lgbm_tun_r2 = comp_df[comp_df["model"] == "LGBM"]["tuned_r2"].values
-    xgb_def_r2 = comp_df[comp_df["model"] == "XGB"]["default_r2"].values
-    xgb_tun_r2 = comp_df[comp_df["model"] == "XGB"]["tuned_r2"].values
-    
-    r1 = ax1.bar(x - 1.5*width, lgbm_def_r2, width, label="LGBM Default", color="#64748b", alpha=0.8)
-    r2 = ax1.bar(x - 0.5*width, lgbm_tun_r2, width, label="LGBM Tuned", color="#38bdf8")
-    r3 = ax1.bar(x + 0.5*width, xgb_def_r2, width, label="XGB Default", color="#94a3b8", alpha=0.8)
-    r4 = ax1.bar(x + 1.5*width, xgb_tun_r2, width, label="XGB Tuned", color="#fbbf24")
-    
-    ax1.set_ylabel("R² Determination Coefficient", color="#e2e8f0", fontweight="bold")
-    ax1.set_title("Forecast Accuracy (R² Score: Default vs. Tuned)", color="#f8fafc", fontweight="bold", pad=8)
+    lgbm_df = comp_df[comp_df["model"] == "LGBM"].set_index("target_key").reindex(targets)
+    xgb_df = comp_df[comp_df["model"] == "XGB"].set_index("target_key").reindex(targets)
+
+    # Panel 1: R2 Score (Higher is better)
+    lgbm_def_r2 = lgbm_df["default_r2"].values
+    lgbm_tun_r2 = lgbm_df["tuned_r2"].values
+    xgb_def_r2 = xgb_df["default_r2"].values
+    xgb_tun_r2 = xgb_df["tuned_r2"].values
+
+    b1 = ax1.bar(x - 1.5 * width - gap, lgbm_def_r2, width, label="LGBM Default", color="#64748b", alpha=0.82, zorder=3)
+    b2 = ax1.bar(x - 0.5 * width - gap, lgbm_tun_r2, width, label="LGBM Tuned", color="#38bdf8", zorder=3)
+    b3 = ax1.bar(x + 0.5 * width + gap, xgb_def_r2, width, label="XGB Default", color="#94a3b8", alpha=0.82, zorder=3)
+    b4 = ax1.bar(x + 1.5 * width + gap, xgb_tun_r2, width, label="XGB Tuned", color="#fbbf24", zorder=3)
+
+    ax1.set_ylabel("R² Score", color="#e2e8f0", fontsize=11, fontweight="bold")
+    ax1.set_title("Forecast Accuracy — R² (Higher is better)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=10)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(target_labels, fontsize=9)
-    ax1.set_ylim(-0.1, 1.05)
-    ax1.legend(facecolor="#0f172a", edgecolor="#334155", labelcolor="#cbd5e1", fontsize=8)
+    ax1.set_xticklabels(target_labels, fontsize=9.5)
+    min_r2 = float(min(np.nanmin(lgbm_def_r2), np.nanmin(lgbm_tun_r2), np.nanmin(xgb_def_r2), np.nanmin(xgb_tun_r2), 0.0))
+    max_r2 = float(max(np.nanmax(lgbm_def_r2), np.nanmax(lgbm_tun_r2), np.nanmax(xgb_def_r2), np.nanmax(xgb_tun_r2), 0.8))
+    ax1.set_ylim(min(min_r2 - 0.12, -0.05), max(max_r2 + 0.14, 0.92))
+    ax1.axhline(0, color="#64748b", linestyle="-", linewidth=0.9, zorder=2)
 
-    # Panel 2: WAPE (%) Error Reduction
-    ax2 = axes[0, 1]
-    lgbm_wape_red = comp_df[comp_df["model"] == "LGBM"]["wape_reduction_pct"].values
-    xgb_wape_red = comp_df[comp_df["model"] == "XGB"]["wape_reduction_pct"].values
-    
-    r5 = ax2.bar(x - width/2, lgbm_wape_red, width, label="LGBM WAPE Reduction", color="#38bdf8")
-    r6 = ax2.bar(x + width/2, xgb_wape_red, width, label="XGB WAPE Reduction", color="#fbbf24")
-    ax2.set_ylabel("Error Reduction ΔWAPE (Percentage Points)", color="#e2e8f0", fontweight="bold")
-    ax2.set_title("Weighted Absolute Percentage Error (WAPE) Reduction", color="#f8fafc", fontweight="bold", pad=8)
+    for bars, color, weight in [(b2, "#38bdf8", "bold"), (b4, "#fbbf24", "bold")]:
+        for bar in bars:
+            h = bar.get_height()
+            if np.isnan(h):
+                continue
+            ax1.annotate(
+                f"{h:.2f}",
+                (bar.get_x() + bar.get_width() / 2, h),
+                xytext=(0, 4 if h >= 0 else -11),
+                textcoords="offset points",
+                ha="center",
+                va="bottom" if h >= 0 else "top",
+                color=color,
+                fontsize=8.5,
+                fontweight=weight,
+            )
+
+    # Panel 2: MAE in kW (Lower is better)
+    lgbm_def_mae = lgbm_df["default_mae"].values
+    lgbm_tun_mae = lgbm_df["tuned_mae"].values
+    xgb_def_mae = xgb_df["default_mae"].values
+    xgb_tun_mae = xgb_df["tuned_mae"].values
+
+    m1 = ax2.bar(x - 1.5 * width - gap, lgbm_def_mae, width, label="LGBM Default", color="#64748b", alpha=0.82, zorder=3)
+    m2 = ax2.bar(x - 0.5 * width - gap, lgbm_tun_mae, width, label="LGBM Tuned", color="#38bdf8", zorder=3)
+    m3 = ax2.bar(x + 0.5 * width + gap, xgb_def_mae, width, label="XGB Default", color="#94a3b8", alpha=0.82, zorder=3)
+    m4 = ax2.bar(x + 1.5 * width + gap, xgb_tun_mae, width, label="XGB Tuned", color="#fbbf24", zorder=3)
+
+    ax2.set_ylabel("Mean Absolute Error (kW)", color="#e2e8f0", fontsize=11, fontweight="bold")
+    ax2.set_title("Forecast Error — MAE in kW (Lower is better)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=10)
     ax2.set_xticks(x)
-    ax2.set_xticklabels(target_labels, fontsize=9)
-    ax2.axhline(0, color="#64748b", linestyle="-", linewidth=0.8)
-    ax2.legend(facecolor="#0f172a", edgecolor="#334155", labelcolor="#cbd5e1", fontsize=8)
-    for r in r5:
-        h = r.get_height()
-        ax2.annotate(f"{h:+.1f}%", (r.get_x() + r.get_width()/2, h), ha="center", va="bottom" if h>=0 else "top", color="#38bdf8", fontsize=8, fontweight="bold")
-    for r in r6:
-        h = r.get_height()
-        ax2.annotate(f"{h:+.1f}%", (r.get_x() + r.get_width()/2, h), ha="center", va="bottom" if h>=0 else "top", color="#fbbf24", fontsize=8, fontweight="bold")
+    ax2.set_xticklabels(target_labels, fontsize=9.5)
+    max_mae = float(max(np.nanmax(lgbm_def_mae), np.nanmax(lgbm_tun_mae), np.nanmax(xgb_def_mae), np.nanmax(xgb_tun_mae), 1.0))
+    ax2.set_ylim(0, max_mae * 1.18)
 
-    # Panel 3: MAE Relative Improvement (%)
-    ax3 = axes[1, 0]
-    lgbm_mae_imp = comp_df[comp_df["model"] == "LGBM"]["mae_improvement_pct"].values
-    xgb_mae_imp = comp_df[comp_df["model"] == "XGB"]["mae_improvement_pct"].values
-    
-    r7 = ax3.bar(x - width/2, lgbm_mae_imp, width, label="LGBM ΔMAE (%)", color="#34d399")
-    r8 = ax3.bar(x + width/2, xgb_mae_imp, width, label="XGB ΔMAE (%)", color="#f59e0b")
-    ax3.set_ylabel("Relative MAE Improvement (%)", color="#e2e8f0", fontweight="bold")
-    ax3.set_title("Mean Absolute Error (MAE) Improvement over Default", color="#f8fafc", fontweight="bold", pad=8)
-    ax3.set_xticks(x)
-    ax3.set_xticklabels(target_labels, fontsize=9)
-    ax3.axhline(0, color="#64748b", linestyle="-", linewidth=0.8)
-    ax3.legend(facecolor="#0f172a", edgecolor="#334155", labelcolor="#cbd5e1", fontsize=8)
-    for r in r7:
-        h = r.get_height()
-        ax3.annotate(f"{h:+.1f}%", (r.get_x() + r.get_width()/2, h), ha="center", va="bottom" if h>=0 else "top", color="#34d399", fontsize=8, fontweight="bold")
-    for r in r8:
-        h = r.get_height()
-        ax3.annotate(f"{h:+.1f}%", (r.get_x() + r.get_width()/2, h), ha="center", va="bottom" if h>=0 else "top", color="#f59e0b", fontsize=8, fontweight="bold")
+    for bars, color, weight in [(m2, "#38bdf8", "bold"), (m4, "#fbbf24", "bold")]:
+        for bar in bars:
+            h = bar.get_height()
+            if np.isnan(h):
+                continue
+            ax2.annotate(
+                f"{h:.2f}",
+                (bar.get_x() + bar.get_width() / 2, h),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                color=color,
+                fontsize=8.5,
+                fontweight=weight,
+            )
 
-    # Panel 4: Training Fit Time Overhead
-    ax4 = axes[1, 1]
-    lgbm_time = comp_df[comp_df["model"] == "LGBM"]["tuned_fit_time_sec"].values
-    xgb_time = comp_df[comp_df["model"] == "XGB"]["tuned_fit_time_sec"].values
-    
-    r9 = ax4.bar(x - width/2, lgbm_time, width, label="LGBM Fit Time", color="#a855f7")
-    r10 = ax4.bar(x + width/2, xgb_time, width, label="XGB Fit Time", color="#ec4899")
-    ax4.set_ylabel("Fit Time (seconds)", color="#e2e8f0", fontweight="bold")
-    ax4.set_title("Computational Cost (Single Full Retrain Time)", color="#f8fafc", fontweight="bold", pad=8)
-    ax4.set_xticks(x)
-    ax4.set_xticklabels(target_labels, fontsize=9)
-    ax4.legend(facecolor="#0f172a", edgecolor="#334155", labelcolor="#cbd5e1", fontsize=8)
-    for r in r9:
-        ax4.annotate(f"{r.get_height():.2f}s", (r.get_x() + r.get_width()/2, r.get_height()), ha="center", va="bottom", color="#a855f7", fontsize=8)
-    for r in r10:
-        ax4.annotate(f"{r.get_height():.2f}s", (r.get_x() + r.get_width()/2, r.get_height()), ha="center", va="bottom", color="#ec4899", fontsize=8)
+    # Single shared legend centered cleanly above both panels
+    handles, labels = ax1.get_legend_handles_labels()
+    fig.legend(
+        handles, labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.90),
+        ncol=4,
+        frameon=False,
+        labelcolor="#e2e8f0",
+        fontsize=10,
+    )
 
-    plt.tight_layout(rect=[0, 0.02, 1, 0.96])
+    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.85], w_pad=2.4)
     plt.savefig(save_path, dpi=200, facecolor=fig.get_facecolor(), edgecolor="none")
     plt.close()
     print(f"Saved tuning comparison dashboard to: {save_path}")
