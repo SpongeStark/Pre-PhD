@@ -16,9 +16,16 @@ Phase mapping (AC mode, 3-phase 400 V_LL / 230.94 V_LN base):
 """
 
 import math
+import sys
 import time
+from pathlib import Path
 import numpy as np
 import pandas as pd
+
+# Ensure BMS_brain/src is always on sys.path when invoked from LabVIEW Python Node
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 from openDSSGTCP import parse_float_token
 from mpc_optimizer import load_battery_sizing
@@ -184,11 +191,13 @@ def init_hil(
 
 def step_rt_get_vi(k: int) -> list:
     """
-    PHASE 2 — Steps 2A + 2B + 2C (Start of step k in LabVIEW For-Loop):
+    PHASE 2 — Steps 2A + 2B + 2C (LabVIEW Python Node 1, Start of step k):
       - 2A: Advances OpenDSS-G Stage 1 (+7.5m sense) with uncurtailed PV & idle BESS.
       - 2B: Runs 4-Layer `RealTimeStepCompensator.compute_step()` against MPC row `k`.
-      - 2C: Converts commanded powers (kW) & bus voltages (pu) to [V_A, V_B, V_C, I_A, I_B, I_C].
+      - 2C: Converts commanded powers (kW) & bus voltages (pu) to RMS [V_A, V_B, V_C, I_A, I_B, I_C].
     """
+    if not _SESSION:
+        init_hil()
     k = int(k)
     s = _SESSION
     cfg = s["cfg"]
@@ -417,7 +426,20 @@ def step_opendss_feedback(
         "V_bat_pu": round(float(s["v_pu"]["bat"]), 5),
     })
 
-    return [round(p_pcc_dss, 4), round(float(s["v_pu"]["common"]), 5), round(soc_end_pct, 4)]
+    return [float(round(p_pcc_dss, 4)), float(round(float(s["v_pu"]["common"]), 5)), float(round(soc_end_pct, 4))]
+
+
+def step_opendss_feedback_array(vi_meas: list) -> list:
+    """
+    LabVIEW Python Node 2 (Array Convenience Wrapper):
+      Accepts a single 1D Double array `[V_A, V_B, V_C, I_A, I_B, I_C]` (RMS)
+      measured from Cinergia/FPGA, updates OpenDSS-G, executes `stepIn()`,
+      and returns `[P_grid_pcc_kW, V_common_pu, SoC_end_pct]`.
+    """
+    return step_opendss_feedback(
+        vi_meas[0], vi_meas[1], vi_meas[2],
+        vi_meas[3], vi_meas[4], vi_meas[5],
+    )
 
 
 def close_hil() -> str:

@@ -569,134 +569,194 @@ class OpenDSSGDSTCPController:
     def _plot_dstcp_results(self, mode: str, cfg: dict, df: pd.DataFrame, summary: dict, show_plots: bool = False):
         """
         Generates:
-          1. A 2x2 Classic Microgrid Figure (`dstcp_classic_4figs_{mode}.png`)
-          2. A 3-panel Detailed Curtailment & Zero-Export Dashboard (`dstcp_96step_{mode}.png`).
+          1. A clean 2x2 Classic Grid View (`dstcp_classic_4figs_{mode}.png`)
+          2. A clean 4-panel single-axis AC Co-Simulation Dashboard (`dstcp_96step_{mode}.png`):
+             [A] AC Power Flow (Load, PV Available/Dispatched/Curtailed, Grid Import)
+             [B] Battery Power Dispatch (+Discharge / -Charge)
+             [C] Battery State of Charge (%)
+             [D] Bus Voltage Profile (pu)
         """
-        hrs = df["hour"].values
+        case_short = {
+            "supermarket": "Case 1: Supermarket",
+            "ev": "Case 2: Lidl EV",
+            "caltech_ev": "Case 3: Caltech EV",
+        }
+        mode_short = {
+            "rt": "Mode C (RT)",
+            "mpc": "Mode B (MPC)",
+            "loadshape": "Mode A (Greedy)",
+        }
+        case_label = case_short.get(mode, cfg.get("title", mode))
+        src_key = str(summary.get("source", "rt")).lower()
+        mode_label = mode_short.get(src_key, src_key.upper())
         date_str = summary.get("date", "")
-        src_str = summary.get("source", "").upper()
+        date_lbl = f" ({date_str})" if date_str else ""
 
-        # --- Plot 1: Classic 4-Figure Layout (Power MG, Voltage MG, Balance Prod-Cons, Voltage PCC) ---
-        fig1, axes1 = plt.subplots(2, 2, figsize=(14, 9))
+        hrs = df["hour"].values
+
+        # Consistent palette aligned with Steps 3 & 4
+        LOAD_COLOR = "#1e3a8a"
+        PV_DISP_COLOR = "#f59e0b"
+        PV_AVAIL_COLOR = "#c2410c"
+        CURT_COLOR = "#fb923c"
+        GRID_COLOR = "#0284c7"
+        BAT_COLOR = "#0284c7"
+        LIMIT_COLOR = "#dc2626"
+        SLATE_COLOR = "#64748b"
+
+        # Determine rated inverter power for Panel [B] limits
+        sizing = load_battery_sizing(mode)
+        p_b_max = float(sizing.get("P_B_max", cfg.get("bat_kw", 10.0)))
+
+        # =====================================================================
+        # Plot 1: Classic 2x2 Grid View (Clean English, Outside Legends)
+        # =====================================================================
+        fig1, axes1 = plt.subplots(2, 2, figsize=(15, 9.6))
+        fig1.patch.set_facecolor("#ffffff")
+        for ax in axes1.flat:
+            ax.set_facecolor("#ffffff")
+            ax.grid(True, linestyle=":", alpha=0.55, color="#cbd5e1")
+            ax.tick_params(colors="#1e293b", labelsize=9)
+            for spine in ax.spines.values():
+                spine.set_color("#94a3b8")
+            ax.set_xlim(0, 24)
+            ax.set_xticks(np.arange(0, 25, 4))
+
         fig1.suptitle(
-            f"{cfg['title']} — OpenDSS-G Time-Mode stepIn() ({date_str} | Mode: {src_str} | 96 Steps = 24h)",
-            fontsize=13, fontweight="bold"
+            f"{case_label} — OpenDSS-G Grid View | {mode_label}{date_lbl}",
+            fontsize=13, fontweight="bold", color="#0f172a", y=0.985
         )
 
-        # Subplot 1 (Figure 1): Power MG1
+        # [A] Microgrid Active Power
         ax_p = axes1[0, 0]
-        ax_p.plot(hrs, df["P_PV_avail_clipped_kW"], color="#ffbb78", ls="--", lw=1.4, label="PV Available (Clipped <= 210 kW)")
-        ax_p.plot(hrs, df["P_PV_dispatched_kW"], color="red", lw=1.8, label="PV Dispatched (After Curtailment)")
-        ax_p.plot(hrs, df["P_load_kW"], color="green", lw=1.8, label="Load Demand")
-        ax_p.plot(hrs, df["P_bat_net_kW"], color="orange", lw=1.8, label="Battery (+Dis / -Chg)")
-        ax_p.plot(hrs, df["P_grid_pcc_kW"], color="#1f77b4", lw=1.5, ls="-.", label="PCC Grid Import (>= 0)")
-        ax_p.axhline(0.0, color="black", lw=0.8, ls=":")
-        ax_p.set_title("Figure 1: Power MG1 (kW)")
-        ax_p.set_xlabel(f"Time (h) on {date_str} [96 Steps of 15 min]")
-        ax_p.set_ylabel("Power (kW)")
-        ax_p.grid(True, linestyle="-.", alpha=0.5)
-        ax_p.legend(loc="upper right", fontsize=8)
+        ax_p.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
+        ax_p.plot(hrs, df["P_load_kW"], color=LOAD_COLOR, lw=1.9, label="Load", zorder=4)
+        ax_p.plot(hrs, df["P_PV_avail_clipped_kW"], color=PV_AVAIL_COLOR, ls="--", lw=1.4, label="Available PV", zorder=3)
+        ax_p.plot(hrs, df["P_PV_dispatched_kW"], color=PV_DISP_COLOR, lw=1.9, label="Dispatched PV", zorder=4)
+        ax_p.plot(hrs, df["P_bat_net_kW"], color="#7c3aed", lw=1.6, label="Battery", zorder=3)
+        ax_p.plot(hrs, df["P_grid_pcc_kW"], color=GRID_COLOR, lw=1.6, ls="-.", label="Grid Import", zorder=5)
+        ax_p.set_title("[A] Microgrid Active Power", fontsize=11, fontweight="bold", color="#0f172a", pad=24)
+        ax_p.set_ylabel("Power (kW)", fontsize=9.5, fontweight="bold", color="#0f172a")
+        ax_p.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=5, frameon=False, fontsize=8.3, columnspacing=0.9)
 
-        # Subplot 2 (Figure 2): Voltage MG (PV, Load, Battery)
+        # [B] Microgrid Bus Voltages
         ax_v = axes1[0, 1]
-        ax_v.plot(hrs, df["V_pv_pu"], label="V_PV (n_pv)", lw=1.6)
-        ax_v.plot(hrs, df["V_load_pu"], label="V_Load (n_load)", lw=1.6)
-        ax_v.plot(hrs, df["V_bat_pu"], label="V_Bat (n_bat)", lw=1.6)
-        ax_v.set_title("Figure 2: Voltage MG (pu)")
-        ax_v.set_xlabel(f"Time (h) on {date_str} [96 Steps of 15 min]")
-        ax_v.set_ylabel("Voltage (pu)")
-        ax_v.grid(True, linestyle="-.", alpha=0.5)
-        ax_v.legend(loc="lower right", fontsize=8.5)
+        ax_v.plot(hrs, df["V_pv_pu"], color=PV_DISP_COLOR, lw=1.8, label="V_PV", zorder=3)
+        ax_v.plot(hrs, df["V_load_pu"], color=LOAD_COLOR, lw=1.6, ls="--", label="V_Load", zorder=4)
+        ax_v.plot(hrs, df["V_bat_pu"], color="#059669", lw=1.5, ls=":", label="V_Bat", zorder=5)
+        v_all_b = np.concatenate([df["V_pv_pu"].values, df["V_load_pu"].values, df["V_bat_pu"].values])
+        vb_min, vb_max = float(np.min(v_all_b)), float(np.max(v_all_b))
+        vb_pad = max((vb_max - vb_min) * 0.25, 0.0015)
+        ax_v.set_ylim(min(vb_min, 0.998) - vb_pad, max(vb_max, 1.000) + vb_pad)
+        ax_v.set_title("[B] Microgrid Bus Voltages", fontsize=11, fontweight="bold", color="#0f172a", pad=24)
+        ax_v.set_ylabel("Voltage (pu)", fontsize=9.5, fontweight="bold", color="#0f172a")
+        ax_v.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False, fontsize=8.8)
 
-        # Subplot 3 (Figure 3): Balance de Potencia Prod-Cons & Curtailed Power
+        # [C] Generation-Load Balance & Curtailment
         ax_b = axes1[1, 0]
-        ax_b.plot(hrs, df["P_balance_prod_cons_kW"], color="#2ca02c", lw=1.8, label="Net Balance (PV_avail - Load)")
-        ax_b.plot(hrs, df["P_curt_kW"], color="#d62728", lw=1.8, label=f"Curtailed PV ({summary['total_pv_curtailed_kwh']:.1f} kWh)")
-        ax_b.fill_between(hrs, 0, df["P_curt_kW"], color="#d62728", alpha=0.18)
-        ax_b.axhline(0.0, color="black", lw=0.8, ls=":")
-        ax_b.set_title("Figure 3: Balance de Potencia Prod-Cons & Curtailment")
-        ax_b.set_xlabel(f"Time (h) on {date_str} [96 Steps of 15 min]")
-        ax_b.set_ylabel("P (kW)")
-        ax_b.grid(True, linestyle="-.", alpha=0.5)
-        ax_b.legend(loc="upper right", fontsize=8.5)
+        ax_b.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
+        ax_b.plot(hrs, df["P_balance_prod_cons_kW"], color="#059669", lw=1.8, label="PV − Load Balance", zorder=3)
+        ax_b.plot(hrs, df["P_curt_kW"], color="#e11d48", lw=1.8, label="Curtailed PV", zorder=4)
+        ax_b.fill_between(hrs, 0, df["P_curt_kW"], color="#e11d48", alpha=0.18, zorder=2)
+        ax_b.set_title("[C] Generation–Load Balance & Curtailment", fontsize=11, fontweight="bold", color="#0f172a", pad=24)
+        ax_b.set_xlabel("Hour of the Day", fontsize=10, fontweight="bold", color="#0f172a")
+        ax_b.set_ylabel("Power (kW)", fontsize=9.5, fontweight="bold", color="#0f172a")
+        ax_b.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False, fontsize=8.8)
 
-        # Subplot 4 (Figure 4): Voltage PCC MG & Battery SoC
+        # [D] Common Bus Voltage (Single Curve, No Redundant Legend)
         ax_pcc = axes1[1, 1]
-        ax_pcc.plot(hrs, df["V_pcc_pu"], color="#17becf", lw=1.8, label="V_PCC (pu)")
-        ax_pcc.plot(hrs, df["V_common_pu"], color="#7f7f7f", lw=1.4, ls="--", label="V_Common (pu)")
-        ax_pcc.set_title("Figure 4: Voltage PCC MG & Battery SoC")
-        ax_pcc.set_xlabel(f"Time (h) on {date_str} [96 Steps of 15 min]")
-        ax_pcc.set_ylabel("Voltage (pu)")
-        ax_pcc.grid(True, linestyle="-.", alpha=0.5)
+        ax_pcc.plot(hrs, df["V_common_pu"], color=BAT_COLOR, lw=1.9, zorder=4)
+        v_com_d = df["V_common_pu"].values
+        vd_min, vd_max = float(np.min(v_com_d)), float(np.max(v_com_d))
+        vd_pad = max((vd_max - vd_min) * 0.25, 0.0015)
+        ax_pcc.set_ylim(min(vd_min, 0.998) - vd_pad, max(vd_max, 1.000) + vd_pad)
+        ax_pcc.set_title("[D] Common Bus Voltage Profile", fontsize=11, fontweight="bold", color="#0f172a", pad=10)
+        ax_pcc.set_xlabel("Hour of the Day", fontsize=10, fontweight="bold", color="#0f172a")
+        ax_pcc.set_ylabel("Voltage (pu)", fontsize=9.5, fontweight="bold", color="#0f172a")
 
-        ax_soc = ax_pcc.twinx()
-        ax_soc.plot(hrs, df["SoC_pct"], color="#9467bd", lw=1.6, ls="-.", label="Battery SoC (%)")
-        ax_soc.set_ylabel("Battery SoC (%)")
-        ax_soc.set_ylim(10, 100)
-
-        l1, lb1 = ax_pcc.get_legend_handles_labels()
-        l2, lb2 = ax_soc.get_legend_handles_labels()
-        ax_pcc.legend(l1 + l2, lb1 + lb2, loc="lower right", fontsize=8.5)
-
-        plt.tight_layout()
+        fig1.tight_layout(rect=[0.0, 0.01, 1.0, 0.945], h_pad=2.4, w_pad=1.8)
         classic_path = RESULTS_DSS_DIR / f"dstcp_classic_4figs_{mode}.png"
-        fig1.savefig(classic_path, dpi=150)
+        fig1.savefig(classic_path, dpi=180, facecolor="#ffffff", edgecolor="none")
 
-        # --- Plot 2: 3-Panel Detailed Co-Simulation Dashboard ---
-        fig2, axes2 = plt.subplots(3, 1, figsize=(12, 9), sharex=True)
-        fig2.suptitle(
-            f"{cfg['title']} — OpenDSS-G Time-Mode stepIn() ({date_str} | Mode: {src_str}) "
-            f"[Min PCC = {summary['min_pcc_kw']:.3f} kW]",
-            fontsize=12.5, fontweight="bold"
+        # =====================================================================
+        # Plot 2: 4-Panel Single-Axis Co-Simulation Dashboard (Option 2)
+        # =====================================================================
+        fig2, (ax1, ax2, ax3, ax4) = plt.subplots(
+            4, 1, figsize=(15, 13.4), sharex=True,
+            gridspec_kw={"height_ratios": [1.9, 1.3, 1.3, 1.3], "hspace": 0.36}
         )
+        fig2.patch.set_facecolor("#ffffff")
+        for ax in (ax1, ax2, ax3, ax4):
+            ax.set_facecolor("#ffffff")
+            ax.grid(True, linestyle=":", alpha=0.55, color="#cbd5e1")
+            ax.tick_params(colors="#1e293b", labelsize=9.5)
+            for spine in ax.spines.values():
+                spine.set_color("#94a3b8")
 
-        ax1 = axes2[0]
-        ax1.plot(hrs, df["P_load_kW"], label=f"Load Demand (Peak={summary['peak_load_kw']:.1f} kW)", color="#1f77b4", lw=1.8)
-        ax1.plot(hrs, df["P_PV_avail_clipped_kW"], label="Available PV (Clipped <= 210 kW)", color="#ffbb78", lw=1.4, ls="--")
-        ax1.plot(hrs, df["P_PV_dispatched_kW"], label="Dispatched PV (After %Pmpp Curtailment)", color="#ff7f0e", lw=1.8)
+        # [A] AC Power Flow
+        ax1.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
+        ax1.plot(hrs, df["P_load_kW"], color=LOAD_COLOR, lw=2.0, label="Load Demand", zorder=4)
+        ax1.plot(hrs, df["P_PV_avail_clipped_kW"], color=PV_AVAIL_COLOR, ls="--", lw=1.6, label="Available PV", zorder=3)
+        ax1.plot(hrs, df["P_PV_dispatched_kW"], color=PV_DISP_COLOR, lw=2.0, label="Dispatched PV", zorder=4)
         ax1.fill_between(
             hrs, df["P_PV_dispatched_kW"], df["P_PV_avail_clipped_kW"],
-            color="#ff7f0e", alpha=0.22, label=f"Curtailed PV ({summary['total_pv_curtailed_kwh']:.1f} kWh)"
+            where=(df["P_PV_avail_clipped_kW"] > df["P_PV_dispatched_kW"] + 0.05),
+            interpolate=True, color=CURT_COLOR, alpha=0.25, label="Curtailed PV", zorder=2
         )
-        ax1.plot(hrs, df["P_grid_pcc_kW"], label="PCC Grid Import (P_grid >= 0)", color="#2ca02c", lw=1.6)
-        ax1.axhline(0.0, color="black", lw=0.8, ls=":")
-        ax1.set_ylabel("Active Power (kW)")
-        ax1.legend(loc="upper right", fontsize=8.5, ncol=2)
-        ax1.grid(True, alpha=0.3)
+        ax1.plot(hrs, df["P_grid_pcc_kW"], color=GRID_COLOR, lw=1.9, label="Grid Import", zorder=5)
+        max_p1 = max(
+            float(np.max(df["P_load_kW"])),
+            float(np.max(df["P_PV_avail_clipped_kW"])),
+            float(np.max(df["P_grid_pcc_kW"])),
+            1.0,
+        )
+        ax1.set_ylim(-max_p1 * 0.03, max_p1 * 1.13)
+        ax1.set_ylabel("Active Power (kW)", color="#0f172a", fontsize=10.5, fontweight="bold")
+        ax1.set_title(
+            f"[A] {case_label} — {mode_label}{date_lbl}",
+            color="#0f172a", fontsize=12.5, fontweight="bold", pad=26
+        )
+        ax1.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=5, frameon=False, fontsize=9.5)
 
-        ax2 = axes2[1]
-        ax2.plot(hrs, df["P_bat_net_kW"], label="Battery Net Power (+Dis / -Chg)", color="#9467bd", lw=1.7)
-        ax2.axhline(0.0, color="black", lw=0.8, ls=":")
-        ax2.set_ylabel("Battery Power (kW)")
-        ax2.grid(True, alpha=0.3)
+        # [B] Battery Power Dispatch (Single Y-Axis)
+        p_bat = df["P_bat_net_kW"].values
+        ax2.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
+        ax2.axhline(p_b_max, color=LIMIT_COLOR, ls="--", lw=1.15, alpha=0.80, label="Inverter Limits (±P_B,max)", zorder=2)
+        ax2.axhline(-p_b_max, color=LIMIT_COLOR, ls="--", lw=1.15, alpha=0.80, zorder=2)
+        ax2.plot(hrs, p_bat, color=BAT_COLOR, lw=2.1, label="Battery Power", zorder=4)
+        lim_b = max(p_b_max, float(np.max(np.abs(p_bat))), 0.5)
+        ax2.set_ylim(-lim_b * 1.16, lim_b * 1.16)
+        ax2.set_ylabel("Battery Power (kW)", color="#0f172a", fontsize=10.5, fontweight="bold")
+        ax2.set_title("[B] Battery Power Dispatch", color="#0f172a", fontsize=11.5, fontweight="bold", pad=24)
+        ax2.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False, fontsize=9.5)
 
-        ax2_r = ax2.twinx()
-        ax2_r.plot(hrs, df["SoC_pct"], label="Battery SoC (%)", color="#d62728", lw=1.5, ls="-.")
-        ax2_r.set_ylabel("State of Charge (%)")
-        ax2_r.set_ylim(10, 100)
-        lines1, labels1 = ax2.get_legend_handles_labels()
-        lines2, labels2 = ax2_r.get_legend_handles_labels()
-        ax2.legend(lines1 + lines2, labels1 + labels2, loc="upper right", fontsize=8.5)
+        # [C] Battery State of Charge (Single Y-Axis)
+        soc_pct = df["SoC_pct"].values
+        ax3.fill_between(hrs, 20.0, 90.0, color=BAT_COLOR, alpha=0.07, zorder=1)
+        ax3.axhline(90.0, color=LIMIT_COLOR, ls="--", lw=1.15, alpha=0.80, label="SoC Limits (20%, 90%)", zorder=2)
+        ax3.axhline(20.0, color=LIMIT_COLOR, ls="--", lw=1.15, alpha=0.80, zorder=2)
+        ax3.plot(hrs, soc_pct, color=BAT_COLOR, lw=2.2, label="Battery SoC", zorder=4)
+        ax3.set_ylim(10, 100)
+        ax3.set_ylabel("State of Charge (%)", color="#0f172a", fontsize=10.5, fontweight="bold")
+        ax3.set_title("[C] Battery State of Charge", color="#0f172a", fontsize=11.5, fontweight="bold", pad=24)
+        ax3.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False, fontsize=9.5)
 
-        ax3 = axes2[2]
-        ax3.plot(hrs, df["V_common_pu"], label="Common Bus V_common (pu)", color="#17becf", lw=1.7)
-        ax3.plot(hrs, df["V_pcc_pu"], label="PCC Bus V_pcc (pu)", color="#7f7f7f", lw=1.3, ls="--")
-        ax3.set_ylabel("Bus Voltage (pu)")
-        ax3.set_xlabel(f"Time of Day on {date_str} (Hours, 96 Steps of 15 Minutes)")
-        ax3.set_ylim(0.96, 1.04)
-        ax3.grid(True, alpha=0.3)
+        # [D] Common Bus Voltage Profile (Single Curve, Auto-Zoomed Around 1.00 pu)
+        v_com = df["V_common_pu"].values
+        ax4.plot(hrs, v_com, color=BAT_COLOR, lw=2.0, zorder=4)
+        v_min = float(np.min(v_com))
+        v_max = float(np.max(v_com))
+        v_pad = max((v_max - v_min) * 0.25, 0.0015)
+        ax4.set_ylim(min(v_min, 0.998) - v_pad, max(v_max, 1.000) + v_pad)
+        ax4.set_ylabel("Voltage (pu)", color="#0f172a", fontsize=10.5, fontweight="bold")
+        ax4.set_title("[D] Common Bus Voltage Profile", color="#0f172a", fontsize=11.5, fontweight="bold", pad=10)
+        ax4.set_xlabel("Hour of the Day", color="#0f172a", fontsize=11, fontweight="bold")
+        ax4.set_xlim(0, 24)
+        ax4.set_xticks(np.arange(0, 25, 2))
 
-        ax3_r = ax3.twinx()
-        ax3_r.plot(hrs, df["PV_pct_Pmpp"], label="PV Inverter Ceiling %Pmpp (%)", color="#e377c2", lw=1.2, ls=":")
-        ax3_r.set_ylabel("PV %Pmpp (%)")
-        ax3_r.set_ylim(0, 105)
-        l3_1, lb3_1 = ax3.get_legend_handles_labels()
-        l3_2, lb3_2 = ax3_r.get_legend_handles_labels()
-        ax3.legend(l3_1 + l3_2, lb3_1 + lb3_2, loc="lower right", fontsize=8.5)
-
-        plt.tight_layout()
+        fig2.subplots_adjust(left=0.07, right=0.985, top=0.945, bottom=0.045, hspace=0.38)
         dash_path = RESULTS_DSS_DIR / f"dstcp_96step_{mode}.png"
-        fig2.savefig(dash_path, dpi=150)
+        fig2.savefig(dash_path, dpi=180, facecolor="#ffffff", edgecolor="none")
 
         if show_plots:
             plt.show()
@@ -705,7 +765,7 @@ class OpenDSSGDSTCPController:
             plt.close(fig2)
 
         print(f"  Saved Classic 4-Fig Plot   : {classic_path}")
-        print(f"  Saved 3-Panel Dashboard    : {dash_path}")
+        print(f"  Saved 4-Panel Dashboard    : {dash_path}")
 
 
 if __name__ == "__main__":

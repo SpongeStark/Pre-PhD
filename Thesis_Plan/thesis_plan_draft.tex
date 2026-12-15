@@ -1,0 +1,288 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+
+\setlist[itemize]{nosep, leftmargin=1.5em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\begin{document}
+
+% --- Header ---
+\begin{center}
+    {\small Universit\'e de Picardie Jules Verne (UPJV) -- \'Ecole Doctorale STS 585 \\
+    Laboratoire des Technologies Innovantes (LTI)} \\[10pt]
+    {\Large \bfseries Proposed PhD Thesis Manuscript Plan} \\[8pt]
+    {\normalsize For review and approval by the thesis supervisors}
+\end{center}
+
+\vspace{4pt}
+\hrule
+\vspace{8pt}
+
+\begin{tabular}{@{}p{4.3cm}p{11.5cm}@{}}
+    \textbf{PhD Candidate:} & Alejandro Escall\'on \\
+    \textbf{Thesis Supervisors:} & Prof.\ Humberto Henao, Dr.\ Mehdi Taherzadeh (LTI, UPJV) \\
+    \textbf{Industrial Partner:} & Responsive Utility (Continuing education PhD) \\
+    \textbf{Proposed Title (EN):} & Supervision system for an electrical distribution network with the integration of electric vehicle charging stations and smart buildings in its management \\
+    \textbf{Proposed Title (FR):} & Syst\`eme de supervision pour un r\'eseau de distribution \'electrique int\'egrant des bornes de recharge de v\'ehicules \'electriques et des b\^atiments intelligents dans sa gestion \\
+    \textbf{Date:} & December 2026 \\
+\end{tabular}
+
+\vspace{6pt}
+\hrule
+\vspace{8pt}
+
+% --- Section 1 ---
+\section{Scope and General Organization}
+
+This document presents the proposed structure for the final doctoral manuscript. It follows the formatting and organization conventions used at LTI-UPJV (in line with Daniel Mart\'inez Monta\~na's thesis on the Bank of Energy platform), with bilingual UPJV front matter, a French \textit{R\'esum\'e substantiel}, an English \textit{Extended Summary}, two main technical parts divided into five chapters, general conclusions and prospects, and appendices.
+
+Building on the progress reported in the first- and second-year CSI reports, the manuscript focuses on local supervisory control and real-time Hardware-in-the-Loop (RT-HIL) validation at the commercial building and Electric Vehicle Recharging Infrastructure (EVRI) level. In particular:
+\begin{itemize}
+    \item \textbf{Building and EVRI scope:} The building management part focuses on electrical consumption optimization, rooftop PV self-consumption, and Battery Energy Storage System (BESS) management for a commercial supermarket facility located south of Paris (kept anonymized), alongside two EV charging regimes (public fast chargers at the same commercial site and the Caltech ACN workplace fleet benchmark). Thermal building modeling (e.g., EnergyPlus) is not included in the implementation and is left as future work.
+    \item \textbf{Two-scale electrical validation:} In Part~I (Chapter~2), the Bank of Energy Power Hardware-in-the-Loop (PHIL) testbed is characterized and validated at the feeder level using the IEEE European Low Voltage Test Feeder. In Part~II (Chapter~5), the complete supervisory control pipeline is validated locally at the Point of Common Coupling (PCC) using an equivalent building microgrid model built in OpenDSS-G and coupled in closed loop with the physical voltage and current emulators. Scaling to multi-prosumer utility feeders is addressed in the perspectives.
+\end{itemize}
+
+% --- Section 2 ---
+\section{Detailed Manuscript Outline}
+
+\subsection*{Front Matter (UPJV / EDSTS 585 Standard)}
+\begin{itemize}
+    \item French and English title pages, dedication, and acknowledgements
+    \item Table of contents, list of figures, list of tables, list of abbreviations
+    \item \textbf{R\'esum\'e substantiel} (in French, approx.\ 15--20 pages, required for English-written manuscripts at UPJV)
+    \item \textbf{Extended Summary} (in English, approx.\ 10--15 pages)
+    \item \textbf{General Introduction} (approx.\ 3--4 pages: context, continuity from the Bank of Energy / VERTPOM platform, research objectives, main contributions, and manuscript outline)
+\end{itemize}
+
+\vspace{6pt}
+\noindent\textbf{\large Part I: Real-Time Digital Twin and PHIL Supervision Platform}
+
+\subsection*{Chapter 1: State of the art on distribution grid supervision, digital twins, EV charging, and building energy management}
+\textit{Objective:} Review the literature supporting the thesis, covering active commercial buildings, digital twins for power systems, OpenDSS, real-time HIL simulation, and EV charging microgrids. \\
+\textit{Status:} Mostly drafted across the first- and second-year CSI reports (needs consolidation and removal of unused sections). \textit{Estimated length: 25--30 pages.}
+\begin{itemize}
+    \item \textbf{1.1} Introduction
+    \item \textbf{1.2} Electrical distribution networks and active building consumption
+    \begin{itemize}
+        \item 1.2.1 Energy consumption in buildings and grid flexibility services
+        \item 1.2.2 Building energy management systems (BEMS) and electrical vs.\ physics-based modeling
+    \end{itemize}
+    \item \textbf{1.3} Digital twins in electrical power distribution systems
+    \begin{itemize}
+        \item 1.3.1 Digital twin concepts, data flow, and modular power system architectures
+        \item 1.3.2 Information modeling standards (brief overview of CIM and BIM)
+        \item 1.3.3 Distribution system simulation using OpenDSS and OpenDSS-G
+    \end{itemize}
+    \item \textbf{1.4} Real-time simulation and Hardware-in-the-Loop (HIL) testing
+    \begin{itemize}
+        \item 1.4.1 Digital real-time simulation (DRTS) and execution timing principles
+        \item 1.4.2 CHIL and PHIL architectures (IEEE Std 2004-2025, power amplifiers, and interface algorithms)
+        \item 1.4.3 Existing RT-HIL supervision testbeds and the Bank of Energy platform at LTI-UPJV
+    \end{itemize}
+    \item \textbf{1.5} Electric Vehicle Recharging Infrastructure (EVRI) and microgrid energy management
+    \begin{itemize}
+        \item 1.5.1 EV charging impacts, power quality, and hosting capacity
+        \item 1.5.2 PV--BESS--EV converter architectures (AC-coupled vs.\ common DC-bus configurations)
+        \item 1.5.3 Forecasting methods, BESS sizing, and hierarchical microgrid control (MPC and real-time layers)
+    \end{itemize}
+    \item \textbf{1.6} Research gaps and positioning of the thesis
+    \item \textbf{1.7} Chapter summary
+\end{itemize}
+
+\subsection*{Chapter 2: Real-time Power Hardware-in-the-Loop characterization of the Bank of Energy}
+\textit{Objective:} Present the hardware/software setup of the Bank of Energy for RT-HIL operation, quantify its interface delays and tracking accuracy, and determine its real-time synchronization limits. \\
+\textit{Status:} Completed (matches the second-year CSI report and the article submitted to IEEE ISIE 2027). \textit{Estimated length: 20--25 pages.}
+\begin{itemize}
+    \item \textbf{2.1} Introduction
+    \item \textbf{2.2} Experimental testbed architecture
+    \begin{itemize}
+        \item 2.2.1 Hardware setup (Cinergia 15~kVA voltage and current emulators, DAQ/FPGA interface, protection)
+        \item 2.2.2 Software control architecture (OpenDSS-G, LabVIEW, and DSTCP communication)
+        \item 2.2.3 Standardized PHIL representation (MOI, HOI, and PHIL interface per IEEE Std 2004-2025)
+    \end{itemize}
+    \item \textbf{2.3} Interface delay modeling and error metrics
+    \begin{itemize}
+        \item 2.3.1 Sources of time delay and perturbation in the PHIL loop
+        \item 2.3.2 Three-phase 50~Hz sinusoidal phase-delay measurement ($T_{\mathrm{tot}} \approx 7.02$~ms)
+        \item 2.3.3 Time-domain tracking error metrics ($E_t(k)$, MAE, RMSE)
+    \end{itemize}
+    \item \textbf{2.4} Experimental validation on the IEEE European Low Voltage Test Feeder
+    \begin{itemize}
+        \item 2.4.1 Test feeder setup and selected load profiles (Loads 1, 32, and 50)
+        \item 2.4.2 Comparison between offline simulation and RT-HIL execution (max error 0.54\%, nominal $<0.1\%$)
+        \item 2.4.3 Real-time synchronization boundary plane ($T_{\mathrm{control}} = 100, 500, 1000$~ms)
+    \end{itemize}
+    \item \textbf{2.5} Discussion on hardware limitations for supervisory control applications
+    \item \textbf{2.6} Chapter summary
+\end{itemize}
+
+\vspace{6pt}
+\noindent\textbf{\large Part II: Hierarchical Energy Management and Closed-Loop Microgrid Validation}
+
+\subsection*{Chapter 3: Data modeling, forecasting, and optimal battery sizing for EV charging and commercial buildings}
+\textit{Objective:} Introduce the empirical dataset and system topology, reconstruct clipped solar data, train and tune day-ahead ML forecasters, and formulate the annual LP battery sizing model across all three demand profiles. \\
+\textit{Status:} Completed in code and largely drafted in the second-year CSI report. \textit{Estimated length: 25--30 pages.}
+\begin{itemize}
+    \item \textbf{3.1} Introduction
+    \item \textbf{3.2} Experimental framework and microgrid topology
+    \begin{itemize}
+        \item 3.2.1 Application cases: commercial EV fast chargers, Caltech workplace EV fleet, and commercial supermarket building load
+        \item 3.2.2 Common DC-bus / centralized inverter configuration (127~kVA PV, 110~kW EVRI, 149.5~kW building peak, stationary BESS)
+    \end{itemize}
+    \item \textbf{3.3} Data acquisition, preprocessing, and seasonality analysis
+    \begin{itemize}
+        \item 3.3.1 Multi-year commercial site dataset (2022--2025, 28 meters, 15-min resolution) and Caltech ACN benchmark
+        \item 3.3.2 Outlier filtering and Random Forest reconstruction of inverter-clipped PV profiles using weather data (GHI and temperature)
+        \item 3.3.3 Diurnal and seasonal analysis of PV generation, building consumption, and EV charging
+    \end{itemize}
+    \item \textbf{3.4} Multi-target day-ahead machine learning forecasting
+    \begin{itemize}
+        \item 3.4.1 Feature engineering (autoregressive lags, weather inputs, cyclical time encodings)
+        \item 3.4.2 Walk-forward comparison of LightGBM and XGBoost across all four targets
+        \item 3.4.3 Hyperparameter tuning with Optuna (TPE) and selection of the final models
+    \end{itemize}
+    \item \textbf{3.5} Optimal stationary BESS sizing using Linear Programming
+    \begin{itemize}
+        \item 3.5.1 Techno-economic LP model (annualized CAPEX and OPEX under French RTE EPEX Spot, TURPE~6, and excise taxes, with zero grid re-injection)
+        \item 3.5.2 Linearized battery throughput degradation cost
+        \item 3.5.3 Sizing results and comparison across the three demand profiles (1.29~kWh / 0.65~kW, 31.36~kWh / 14.07~kW, and 264.46~kWh / 69.31~kW)
+    \end{itemize}
+    \item \textbf{3.6} Chapter summary
+\end{itemize}
+
+\subsection*{Chapter 4: Hierarchical energy management using Model Predictive Control and real-time error compensation}
+\textit{Objective:} Formulate the two operational control layers (24-hour non-linear MPC and real-time merit-order compensation) and evaluate their combined 48-hour closed-loop performance. \\
+\textit{Status:} Completed in code and largely drafted in the second-year CSI report. \textit{Estimated length: 25--30 pages.}
+\begin{itemize}
+    \item \textbf{4.1} Introduction
+    \item \textbf{4.2} Hierarchical supervisory control architecture
+    \begin{itemize}
+        \item 4.2.1 Multi-timescale link between offline LP sizing, day-ahead MPC, and real-time control
+        \item 4.2.2 Software orchestration pipeline and supervision interface
+    \end{itemize}
+    \item \textbf{4.3} Day-ahead receding-horizon non-linear MPC formulation
+    \begin{itemize}
+        \item 4.3.1 Prediction horizon (96 steps of 15~min) and Pyomo/IPOPT implementation
+        \item 4.3.2 State-dependent LiFePO4 battery degradation model (calendar aging $C_{\mathrm{SoC}}$ and 4th-degree polynomial cyclic wear $C_{\mathrm{DoD}}$)
+        \item 4.3.3 Power balance, SoC derating, inverter limits, and zero re-injection constraints
+    \end{itemize}
+    \item \textbf{4.4} Real-time forecast error compensation controller
+    \begin{itemize}
+        \item 4.4.1 Derivation of DC-bus power mismatch $P_{\mathrm{Error}}(k)$ and deficit/surplus operating cases
+        \item 4.4.2 Four-layer control logic: deadband filtering, 3-state FIR smoothing, headroom merit-order dispatch, and inverter ramp-rate limiting with PV curtailment
+    \end{itemize}
+    \item \textbf{4.5} Numerical closed-loop evaluation (48-hour benchmark)
+    \begin{itemize}
+        \item 4.5.1 Comparison between scheduled MPC and real-time compensated dispatch for all three cases
+        \item 4.5.2 Analysis of SoC dynamics, peak grid power, battery aging cost, and solar curtailment
+    \end{itemize}
+    \item \textbf{4.6} Chapter summary
+\end{itemize}
+
+\subsection*{Chapter 5: Local microgrid co-simulation in OpenDSS-G and RT-HIL experimental validation}
+\textit{Objective:} Validate the full supervisory control chain first in closed-loop electrical co-simulation with OpenDSS-G (local building-equivalent circuit) and then experimentally on the Bank of Energy RT-HIL emulators. \\
+\textit{Status:} OpenDSS-G models, DSTCP closed-loop runs, and LabVIEW Python interface / software-in-the-loop tests completed; physical Bank of Energy RT-HIL experimental runs in final stage. \textit{Estimated length: 25--30 pages.}
+\begin{itemize}
+    \item \textbf{5.1} Introduction
+    \item \textbf{5.2} Building-equivalent microgrid model in OpenDSS-G
+    \begin{itemize}
+        \item 5.2.1 Quasi-steady-state common-bus circuit with virtual micro-reactor interface (800~kVA 11/0.4~kV transformer, PCC, central inverter coupling)
+        \item 5.2.2 Parameterization of PV inverter efficiency curve and \texttt{\%Pmpp} curtailment, LP-sized BESS, and target load models for all three cases
+    \end{itemize}
+    \item \textbf{5.3} Closed-loop co-simulation via DSTCP protocol
+    \begin{itemize}
+        \item 5.3.1 Native 96-step time-mode (\texttt{stepIn}) Python--OpenDSS-G control loop
+        \item 5.3.2 Electrical validation results (PCC power balance, bus voltage profiles in p.u., SoC tracking, and zero re-injection enforcement)
+    \end{itemize}
+    \item \textbf{5.4} Physical RT-HIL validation on the Bank of Energy
+    \begin{itemize}
+        \item 5.4.1 LabVIEW--Python--OpenDSS-G closed-loop interface
+        \item 5.4.2 Three-phase per-asset mapping on Cinergia VE/CE emulators (Phase~A: PV, Phase~B: Load/EV, Phase~C: bidirectional BESS) and software-in-the-loop pre-validation
+        \item 5.4.3 Physical RT-HIL experimental results and comparison against numerical and OpenDSS-G co-simulation benchmarks
+    \end{itemize}
+    \item \textbf{5.5} Practical limitations and hardware deployment considerations
+    \item \textbf{5.6} Chapter summary
+\end{itemize}
+
+\vspace{6pt}
+\noindent\textbf{\large General Conclusions and Prospects} \textit{(approx.\ 4--6 pages)}
+\begin{itemize}
+    \item Summary of the main contributions across the five chapters
+    \item Perspectives: scaling to multi-prosumer DSO distribution feeders (e.g., ENEDIS / Linky integration), coupled electro-thermal building flexibility, and stochastic MPC / bidirectional V2G charging
+\end{itemize}
+
+\vspace{6pt}
+\noindent\textbf{\large Part III: Appendices and Complementary Material}
+\begin{itemize}
+    \item \textbf{Appendix A:} Commercial experimental site description (anonymized), Caltech ACN dataset overview, and French tariff parameters (RTE EPEX Spot, TURPE~6, Accise)
+    \item \textbf{Appendix B:} OpenDSS-G equivalent circuit scripts and IEEE European Low Voltage Test Feeder overview
+    \item \textbf{Appendix C:} Software pipeline and LabVIEW--DSTCP interface reference
+    \item \textbf{Bibliography}, \textbf{List of Publications and Communications}, and \textbf{Abstract / R\'esum\'e}
+\end{itemize}
+
+% --- Section 3 ---
+\section{Estimated Page Budget and Publication Status}
+
+Based on the existing drafts from the CSI reports and the structure of Daniel Mart\'inez's thesis, the complete manuscript is expected to be around \textbf{170--200 pages} (including front matter, French \textit{R\'esum\'e substantiel}, English \textit{Extended Summary}, appendices, and bibliography).
+
+Regarding publications:
+\begin{itemize}
+    \item \textbf{Submitted:} One conference article covering the RT-HIL characterization and synchronization boundaries of the Bank of Energy (Chapter~2) has been submitted to the \textit{36th IEEE International Symposium on Industrial Electronics (ISIE 2027)}.
+    \item \textbf{Further submissions:} Following the October 2026 CSI committee recommendation regarding journal publications, a follow-up journal or conference submission covering the hierarchical energy management and closed-loop RT-HIL results (Chapters~3--5) will be discussed and prepared with the supervisors once the physical RT-HIL tests are completed.
+\end{itemize}
+
+% --- Section 4 ---
+\section{Target Writing Schedule and Main Risks}
+
+Because Chapters~1 to 4 are already substantially drafted and the OpenDSS-G co-simulation is finished, the goal is to complete the \textbf{first full draft of the manuscript by the end of February 2027}, allowing March--April 2027 for supervisor revisions and mandatory rapporteur review toward a target defense around May 2027.
+
+\vspace{4pt}
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}p{8.5cm}>{\raggedright\arraybackslash}p{4.0cm}@{}}
+\toprule
+\textbf{Period} & \textbf{Planned Activities} & \textbf{Deliverable} \\
+\midrule
+Mid-Dec 2026 -- Early Jan 2027 & Supervisor approval of this plan; complete physical RT-HIL experimental tests on the Bank of Energy; assemble Chapters~2 and~3 in the UPJV thesis template. & Physical RT-HIL results; Chapters~2 \& 3 drafts \\
+\addlinespace
+Mid-Jan -- End Jan 2027 & Finalize Chapter~1 (clean up scope and references) and Chapter~4; begin drafting Chapter~5 with OpenDSS-G and physical RT-HIL results. & Chapters~1 \& 4 drafts \\
+\addlinespace
+Feb 2027 & Complete Chapter~5, Appendices, General Introduction, General Conclusions, Extended Summary, and French \textit{R\'esum\'e substantiel}. & Complete first draft of the manuscript \\
+\addlinespace
+Mar -- Apr 2027 & Integrate supervisor revisions; finalize formatting and prepare defense dossier / rapporteur submission; discuss follow-up journal paper. & Final manuscript submitted to rapporteurs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Main risks and mitigation (per CSI committee recommendations):}
+\begin{itemize}
+    \item \textbf{Physical RT-HIL execution issues (current scaling or emulator trips):} The LabVIEW--Python interface has already been pre-validated in software-in-the-loop mode and incorporates power scaling to respect Cinergia current limits (44~A RMS). If full-power runs face hardware constraints, scaled-power representative 24-hour profiles will be used without delaying Chapter~5.
+    \item \textbf{Tight writing timeline (end of February target):} Existing LaTeX material from the CSI reports and the ISIE paper will be reused directly, and chapters will be sent to the supervisors progressively rather than waiting for the complete manuscript.
+    \item \textbf{Scope control:} Locking the manuscript scope now to the local prosumer + EVRI validation prevents late additions (such as EnergyPlus thermal modeling or full utility feeders) from delaying completion.
+\end{itemize}
+
+\end{document}
