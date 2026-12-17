@@ -239,6 +239,20 @@ def injecter_vi(V_A, V_B, V_C, I_A, I_B, I_C):
     """One-shot alternative to vi_to_powers() + injecter_bms() directly from measured RMS V & I."""
     p_pv, p_load, p_bat = vi_to_powers(V_A, V_B, V_C, I_A, I_B, I_C)
     return injecter_bms(p_pv, p_load, p_bat)
+
+
+def injecter_fft(V_A, V_B, V_C, I_A, I_B, I_C, ang_VA, ang_VB, ang_VC, ang_IA, ang_IB, ang_IC, in_degrees=True):
+    """
+    LabVIEW FFT Acquisition Node (50 Hz fundamental RMS magnitudes + phase angles):
+      - Automatically recovers active powers P = 3 * V * I * cos(ang_V - ang_I) / 1000.
+      - Phase C sign (+Discharging at ~0 deg / -Charging at ~180 deg) is recovered automatically.
+      - Set `in_degrees=True` for LabVIEW FFT phase in degrees (default), or `False` for radians.
+    """
+    k_rad = math.pi / 180.0 if in_degrees else 1.0
+    P_pv = abs(3.0 * float(V_A) * float(I_A) * math.cos((float(ang_VA) - float(ang_IA)) * k_rad) / 1000.0)
+    P_load = abs(3.0 * float(V_B) * float(I_B) * math.cos((float(ang_VB) - float(ang_IB)) * k_rad) / 1000.0)
+    P_bat = 3.0 * float(V_C) * float(I_C) * math.cos((float(ang_VC) - float(ang_IC)) * k_rad) / 1000.0
+    return injecter_bms(P_pv, P_load, P_bat)
 initialize("supermarket")
 for i in range(96):                             # 96 steps x 15 min = 24h
     s = simulation()                            # 1. stepIn() + read PV/Load + 4-Layer RT -> [V_A, V_B, V_C, I_A, I_B, I_C] (RMS)
