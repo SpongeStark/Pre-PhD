@@ -26,6 +26,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 import openDSSGTCP as dssTCP
+from compare_dstcp_vs_hil import generate_dstcp_vs_hil_comparison
 
 CASE_FOLDERS = {
     "supermarket": "OpenDSS-g-case-supermarket",
@@ -182,6 +183,13 @@ def build_pre_hil_status(mode: str) -> dict:
     loadshape_dss = ROOT_DIR / CASE_FOLDERS[mode] / "LoadShape.dss"
     hil_csv = RESULTS_DSS_DIR / f"hil_sim_96step_{mode}.csv"
     hil_png = RESULTS_DSS_DIR / f"hil_sim_96step_{mode}.png"
+    hil_lv_csv = RESULTS_DSS_DIR / f"hil_labview_96step_{mode}.csv"
+    hil_lv_steps = 0
+    if hil_lv_csv.exists():
+        try:
+            hil_lv_steps = int(len(pd.read_csv(hil_lv_csv)))
+        except Exception:
+            hil_lv_steps = 0
 
     mpc_date = None
     if mpc_json.exists():
@@ -253,7 +261,9 @@ def build_pre_hil_status(mode: str) -> dict:
             "opendss": dss_json.exists(),
             "loadshape": loadshape_dss.exists(),
             "hil_sim": hil_csv.exists(),
+            "hil_labview": hil_lv_csv.exists() and hil_lv_steps > 0,
         },
+        "hil_labview_steps": hil_lv_steps,
         "hil_sim_summary": hil_summary,
     }
 
@@ -544,6 +554,17 @@ class BMSDashboardHTTPHandler(BaseHTTPRequestHandler):
             self._send_json(build_pre_hil_status(mode))
             return
 
+        elif path == "/api/compare/metrics":
+            query = urllib.parse.parse_qs(parsed_url.query)
+            mode = query.get("mode", ["supermarket"])[0]
+            mf = RESULTS_DSS_DIR / f"comparison_metrics_{mode}.json"
+            if mf.exists():
+                with open(mf, "r", encoding="utf-8") as f:
+                    self._send_json(json.load(f))
+            else:
+                self._send_json({})
+            return
+
         elif path == "/api/sizing/metrics":
             sizing_path = SRC_DIR / "battery_sizing_results.json"
             if sizing_path.exists():
@@ -681,6 +702,9 @@ class BMSDashboardHTTPHandler(BaseHTTPRequestHandler):
                 "hil_sim_96step_supermarket.png": RESULTS_DSS_DIR / "hil_sim_96step_supermarket.png",
                 "hil_sim_96step_ev.png": RESULTS_DSS_DIR / "hil_sim_96step_ev.png",
                 "hil_sim_96step_caltech_ev.png": RESULTS_DSS_DIR / "hil_sim_96step_caltech_ev.png",
+                "comparison_dstcp_vs_hil_supermarket.png": RESULTS_DSS_DIR / "comparison_dstcp_vs_hil_supermarket.png",
+                "comparison_dstcp_vs_hil_ev.png": RESULTS_DSS_DIR / "comparison_dstcp_vs_hil_ev.png",
+                "comparison_dstcp_vs_hil_caltech_ev.png": RESULTS_DSS_DIR / "comparison_dstcp_vs_hil_caltech_ev.png",
             }
             file_path = plot_files.get(plot_name)
             if file_path and file_path.exists():
@@ -737,6 +761,16 @@ class BMSDashboardHTTPHandler(BaseHTTPRequestHandler):
             mode = data.get("mode", "supermarket")
             ok, msg = load_case_in_opendss_gui(mode)
             self._send_json({"ok": ok, "message": msg}, status=200 if ok else 503)
+            return
+
+        # --- API: Generate DSTCP vs. LabVIEW HIL Comparison Graphs & Metrics ---
+        if path == "/api/compare/dstcp_hil":
+            mode = data.get("mode", "supermarket")
+            try:
+                metrics = generate_dstcp_vs_hil_comparison(mode)
+                self._send_json({"ok": True, "metrics": metrics}, status=200)
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
             return
 
         # --- API: Run Script or Pre-HIL Pipeline ---

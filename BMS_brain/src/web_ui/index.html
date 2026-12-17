@@ -642,6 +642,36 @@
                     </div>
                 </div>
 
+                <!-- DSTCP (Software) vs. LabVIEW RT-HIL Comparison Card -->
+                <div class="viz-card" id="s6-comparison-card">
+                    <div class="viz-card-header">
+                        <div>
+                            <h3>📊 DSTCP (Software) vs. LabVIEW RT-HIL Comparison (<span class="active-case-name">Supermarket Facility</span>)</h3>
+                            <span class="mono-hint" id="s6-cmp-subtitle">Compares <code>dstcp_96step_{mode}.csv</code> vs. <code>hil_labview_96step_{mode}.csv</code></span>
+                        </div>
+                        <div class="step-nav-actions">
+                            <span class="ready-pill" id="chk-ready-lv-csv">⏳ LabVIEW HIL CSV</span>
+                            <button class="btn-primary" id="btn-generate-cmp" onclick="generateDSTCPvsHILComparison()">📊 Generate Comparison Graphs</button>
+                        </div>
+                    </div>
+
+                    <div class="toast-inline hidden" id="cmp-feedback"></div>
+
+                    <div class="kpi-grid kpi-grid-6">
+                        <div class="kpi-card"><span class="kpi-label">Matched Steps</span><span class="kpi-value" id="cmp-steps">--</span></div>
+                        <div class="kpi-card"><span class="kpi-label">MAE PV Power</span><span class="kpi-value val-amber" id="cmp-mae-pv">-- kW</span></div>
+                        <div class="kpi-card"><span class="kpi-label">MAE Battery Power</span><span class="kpi-value val-cyan" id="cmp-mae-bat">-- kW</span></div>
+                        <div class="kpi-card"><span class="kpi-label">MAE Grid PCC</span><span class="kpi-value" id="cmp-mae-pcc">-- kW</span></div>
+                        <div class="kpi-card"><span class="kpi-label">MAE SoC / Max &Delta;V</span><span class="kpi-value small-val" id="cmp-soc-v">--</span></div>
+                        <div class="kpi-card"><span class="kpi-label">HIL Zero Re-Injection</span><span class="kpi-value val-green" id="cmp-pcc-pass">--</span></div>
+                    </div>
+
+                    <div class="viz-stage">
+                        <img id="s6-cmp-plot-img" src="" alt="DSTCP vs LabVIEW HIL Comparison" class="stage-img" onerror="handleImgError(this)">
+                        <div class="img-placeholder hidden">Click 'Generate Comparison Graphs' above once both DSTCP and LabVIEW HIL CSVs exist.</div>
+                    </div>
+                </div>
+
                 <!-- Collapsible Console -->
                 <div class="drawer-card">
                     <div class="console-log-header collapsed" onclick="toggleDrawer('log-step6')">

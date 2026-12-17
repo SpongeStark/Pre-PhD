@@ -24,6 +24,7 @@ const CASE_META = {
         dssClassicPlot: "dstcp_classic_4figs_supermarket.png",
         hilScript: "hil_sim_supermarket",
         hilPlot: "hil_sim_96step_supermarket.png",
+        cmpPlot: "comparison_dstcp_vs_hil_supermarket.png",
     },
     ev: {
         name: "Lidl Commercial EV",
@@ -44,6 +45,7 @@ const CASE_META = {
         dssClassicPlot: "dstcp_classic_4figs_ev.png",
         hilScript: "hil_sim_ev",
         hilPlot: "hil_sim_96step_ev.png",
+        cmpPlot: "comparison_dstcp_vs_hil_ev.png",
     },
     caltech_ev: {
         name: "Caltech Campus EV",
@@ -64,6 +66,7 @@ const CASE_META = {
         dssClassicPlot: "dstcp_classic_4figs_caltech_ev.png",
         hilScript: "hil_sim_caltech_ev",
         hilPlot: "hil_sim_96step_caltech_ev.png",
+        cmpPlot: "comparison_dstcp_vs_hil_caltech_ev.png",
     },
 };
 
@@ -83,6 +86,7 @@ let cacheData = {
     rt: {},
     opendss: { tcp_online: false, cases: {} },
     preHil: {},
+    compare: {},
 };
 
 // ============================================================================
@@ -105,6 +109,7 @@ async function refreshAllMetrics() {
         loadRTMetrics(),
         loadOpenDSSMetrics(),
         loadPreHILStatus(),
+        loadComparisonMetrics(),
     ]);
     renderActiveCaseViews();
 }
@@ -141,6 +146,7 @@ function selectCase(caseKey, reloadPreHil = true) {
     renderActiveCaseViews();
     if (reloadPreHil) {
         loadPreHILStatus();
+        loadComparisonMetrics();
     }
 }
 
@@ -159,7 +165,10 @@ function goToStep(stepNum) {
     if (activeStep === 3) loadMPCMetrics();
     if (activeStep === 4) loadRTMetrics();
     if (activeStep === 5) loadOpenDSSMetrics();
-    if (activeStep === 6) loadPreHILStatus();
+    if (activeStep === 6) {
+        loadPreHILStatus();
+        loadComparisonMetrics();
+    }
 }
 
 function getSelectedDate() {
@@ -334,9 +343,11 @@ function renderActiveCaseViews() {
     renderOpenDSSView();
     switchStep5Viz(step5Viz);
 
-    // Step 6: Pre-HIL Readiness & Loopback Plot
+    // Step 6: Pre-HIL Readiness, Loopback Plot & DSTCP vs HIL Comparison
     renderPreHILView();
     setPlotImage("s6-plot-img", meta.hilPlot);
+    renderComparisonView();
+    setPlotImage("s6-cmp-plot-img", meta.cmpPlot);
 }
 
 // ============================================================================
@@ -652,6 +663,8 @@ function renderPreHILView() {
     setPill("chk-ready-rt", Boolean(ready.rt), `4-Layer RT${dates.rt ? ` (${dates.rt})` : ""}`);
     setPill("chk-ready-loadshape", Boolean(ready.loadshape), "LoadShape.dss Synced");
     setPill("chk-ready-tcp", Boolean(st.tcp_online), st.tcp_online ? "OpenDSS TCP 6345 ONLINE" : "OpenDSS TCP 6345 OFFLINE");
+    const lvSteps = Number(st.hil_labview_steps || 0);
+    setPill("chk-ready-lv-csv", Boolean(ready.hil_labview), lvSteps > 0 ? `LabVIEW HIL CSV (${lvSteps} steps)` : "LabVIEW HIL CSV Missing");
 
     const sum = st.hil_sim_summary;
     if (sum) {
@@ -671,6 +684,73 @@ function renderPreHILView() {
 
     // Update stepper completion dots from ready flags
     updateStepperReadiness(ready, st.tcp_online);
+}
+
+async function loadComparisonMetrics() {
+    try {
+        const res = await fetch(`${API_BASE}/api/compare/metrics?mode=${activeCase}`);
+        if (res.ok) cacheData.compare[activeCase] = await res.json();
+        renderComparisonView();
+        setPlotImage("s6-cmp-plot-img", CASE_META[activeCase].cmpPlot);
+    } catch (e) { console.error(e); }
+}
+
+function renderComparisonView() {
+    const m = cacheData.compare[activeCase];
+    if (m && m.compared_steps) {
+        document.getElementById("cmp-steps").textContent = `${m.compared_steps} / 96`;
+        document.getElementById("cmp-mae-pv").textContent = `${m.mae_pv_kw.toFixed(2)} kW`;
+        document.getElementById("cmp-mae-bat").textContent = `${m.mae_bat_kw.toFixed(2)} kW`;
+        document.getElementById("cmp-mae-pcc").textContent = `${m.mae_pcc_kw.toFixed(2)} kW`;
+        document.getElementById("cmp-soc-v").textContent = `${m.mae_soc_pct.toFixed(2)}% / ${m.max_v_common_diff_pu.toFixed(5)} pu`;
+        const pccEl = document.getElementById("cmp-pcc-pass");
+        pccEl.textContent = `${m.hil_min_pcc_kw.toFixed(3)} kW [${m.hil_zero_reinjection_passed ? "PASS" : "FAIL"}]`;
+        pccEl.className = `kpi-value ${m.hil_zero_reinjection_passed ? "val-green" : "val-red"}`;
+    } else {
+        ["cmp-steps", "cmp-mae-pv", "cmp-mae-bat", "cmp-mae-pcc", "cmp-soc-v", "cmp-pcc-pass"].forEach(
+            (id) => { const el = document.getElementById(id); if (el) el.textContent = "--"; }
+        );
+    }
+}
+
+async function generateDSTCPvsHILComparison() {
+    const btn = document.getElementById("btn-generate-cmp");
+    const toast = document.getElementById("cmp-feedback");
+    if (btn) { btn.disabled = true; btn.textContent = "Generating Graphs..."; }
+    if (toast) {
+        toast.className = "toast-inline";
+        toast.textContent = `Comparing dstcp_96step_${activeCase}.csv vs hil_labview_96step_${activeCase}.csv...`;
+        toast.classList.remove("hidden");
+    }
+    try {
+        const res = await fetch(`${API_BASE}/api/compare/dstcp_hil`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: activeCase }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            cacheData.compare[activeCase] = data.metrics;
+            renderComparisonView();
+            setPlotImage("s6-cmp-plot-img", CASE_META[activeCase].cmpPlot);
+            if (toast) {
+                toast.className = "toast-inline ok";
+                toast.textContent = `✅ Generated 4-panel comparison across ${data.metrics.compared_steps} matched steps (MAE PCC = ${data.metrics.mae_pcc_kw.toFixed(2)} kW, MAE SoC = ${data.metrics.mae_soc_pct.toFixed(2)}%).`;
+            }
+        } else {
+            if (toast) {
+                toast.className = "toast-inline err";
+                toast.textContent = `⚠️ ${data.error || "Comparison failed."}`;
+            }
+        }
+    } catch (err) {
+        if (toast) {
+            toast.className = "toast-inline err";
+            toast.textContent = `⚠️ Server error: ${err.message}`;
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "📊 Generate Comparison Graphs"; }
+    }
 }
 
 function updateTCPBadges(isOnline) {
