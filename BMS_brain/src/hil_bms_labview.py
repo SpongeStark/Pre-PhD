@@ -23,12 +23,28 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from openDSSGTCP import OpenDSSGTCP, parse_float_token
-from mpc_optimizer import load_battery_sizing
 from rt_controller import RealTimeStepCompensator
 
 V_NOM_LN = 400.0 / math.sqrt(3.0)  # 230.94 V_rms (0.40 kV LL base)
 PV_PMPP = 210.0
 CASE_PF = {"supermarket": 0.95, "ev": 0.95, "caltech_ev": 1.00}
+DEFAULT_SIZING = {
+    "supermarket": {"E_B_max": 264.46, "P_B_max": 69.31},
+    "ev": {"E_B_max": 1.29, "P_B_max": 0.65},
+    "caltech_ev": {"E_B_max": 31.36, "P_B_max": 14.07},
+}
+
+
+def _load_sizing(mode):
+    p = _SRC_DIR / "battery_sizing_results.json"
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if mode in data:
+                return data[mode]
+        except Exception:
+            pass
+    return DEFAULT_SIZING.get(mode, DEFAULT_SIZING["supermarket"])
 
 CSV_HEADER = [
     "step", "hour", "date",
@@ -60,7 +76,7 @@ def _step_and_wait(c, timeout=3.0):
 def initialize(mode="supermarket", host="127.0.0.1", port=6345):
     """Loads Day-Ahead MPC CSV, creates 4-Layer RT controller, resets OpenDSS-G, and initializes HIL CSV."""
     root = _SRC_DIR.parent
-    sizing = load_battery_sizing(mode)
+    sizing = _load_sizing(mode)
     mpc_df = pd.read_csv(root / "results_mpc" / f"mpc_timeseries_{mode}.csv").iloc[:96].reset_index(drop=True)
 
     date_str = ""

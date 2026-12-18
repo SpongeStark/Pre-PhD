@@ -24,8 +24,6 @@ import argparse
 import numpy as np
 import pandas as pd
 from pathlib import Path
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 
 # Project imports
 SRC_DIR = Path(__file__).parent.resolve()
@@ -33,15 +31,6 @@ ROOT_DIR = SRC_DIR.parent.resolve()
 DATA_DIR = ROOT_DIR / "data"
 RESULTS_RT_DIR = ROOT_DIR / "results_rt"
 RESULTS_RT_DIR.mkdir(parents=True, exist_ok=True)
-
-from mpc_optimizer import (
-    load_battery_sizing,
-    fetch_or_load_tariffs,
-    get_forecast_and_actual_trajectories,
-    solve_mpc_optimization,
-    resolve_valid_start_date,
-    DEFAULT_SIZING
-)
 
 
 class RealTimeStepCompensator:
@@ -506,6 +495,9 @@ def plot_rt_results(mode: str, time_index: pd.DatetimeIndex, rt_df: pd.DataFrame
 
     hours = np.arange(len(time_index)) / 4.0  # 0 to 23.75 hours
 
+    import matplotlib.pyplot as plt
+    import matplotlib.dates as mdates
+
     fig, (ax1, ax2, ax3, ax4) = plt.subplots(
         4, 1, figsize=(15, 13.4), sharex=True,
         gridspec_kw={'height_ratios': [1.85, 1.35, 1.35, 1.55], 'hspace': 0.36}
@@ -637,6 +629,14 @@ def run_rt_pipeline(
     print(f"\n========================================================")
     print(f" STARTING 24-HOUR REAL-TIME CONTROLLER: {mode.upper()}")
     print(f"========================================================")
+
+    from mpc_optimizer import (
+        load_battery_sizing,
+        fetch_or_load_tariffs,
+        get_forecast_and_actual_trajectories,
+        solve_mpc_optimization,
+        resolve_valid_start_date,
+    )
 
     # 1. Battery Sizing
     sizing = load_battery_sizing(mode)
