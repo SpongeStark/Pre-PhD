@@ -45,7 +45,12 @@ import optuna
 optuna.logging.set_verbosity(optuna.logging.WARNING)
 
 # Machine Learning & Forecasting
-from skforecast.recursive import ForecasterRecursive
+try:
+    from skforecast.recursive import ForecasterRecursive
+except ImportError:
+    from skforecast.ForecasterAutoreg import ForecasterAutoreg as _ForecasterAutoreg
+    def ForecasterRecursive(estimator, lags, **kwargs):
+        return _ForecasterAutoreg(regressor=estimator, lags=lags, **kwargs)
 from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error

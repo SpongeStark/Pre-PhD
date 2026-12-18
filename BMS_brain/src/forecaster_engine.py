@@ -21,8 +21,13 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 
-# Forecasting Imports
-from skforecast.recursive import ForecasterRecursive
+# Forecasting Imports (compatible with both skforecast >= 0.14 on Py3.9+ and 0.12 on Py3.8)
+try:
+    from skforecast.recursive import ForecasterRecursive
+except ImportError:
+    from skforecast.ForecasterAutoreg import ForecasterAutoreg as _ForecasterAutoreg
+    def ForecasterRecursive(estimator, lags, **kwargs):
+        return _ForecasterAutoreg(regressor=estimator, lags=lags, **kwargs)
 from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error

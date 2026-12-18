@@ -39,7 +39,12 @@ RESULTS_DIR = ROOT_DIR / "results_mpc"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 from forecaster_engine import load_and_preprocess, get_models, LAGS, STEPS_PER_DAY
-from skforecast.recursive import ForecasterRecursive
+try:
+    from skforecast.recursive import ForecasterRecursive
+except ImportError:
+    from skforecast.ForecasterAutoreg import ForecasterAutoreg as _ForecasterAutoreg
+    def ForecasterRecursive(estimator, lags, **kwargs):
+        return _ForecasterAutoreg(regressor=estimator, lags=lags, **kwargs)
 from rte_wholesale_market import RTEWholesaleMarketClient
 
 # Default Hardware Sizing Fallback (overridden by battery_sizing_results.json)
