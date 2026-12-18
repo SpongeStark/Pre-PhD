@@ -628,23 +628,24 @@ class OpenDSSGDSTCPController:
         )
 
         # [A] Microgrid Active Power
+        col = lambda name: df[name].to_numpy(dtype=float)
         ax_p = axes1[0, 0]
         ax_p.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
-        ax_p.plot(hrs, df["P_load_kW"], color=LOAD_COLOR, lw=1.9, label="Load", zorder=4)
-        ax_p.plot(hrs, df["P_PV_avail_clipped_kW"], color=PV_AVAIL_COLOR, ls="--", lw=1.4, label="Available PV", zorder=3)
-        ax_p.plot(hrs, df["P_PV_dispatched_kW"], color=PV_DISP_COLOR, lw=1.9, label="Dispatched PV", zorder=4)
-        ax_p.plot(hrs, df["P_bat_net_kW"], color="#7c3aed", lw=1.6, label="Battery", zorder=3)
-        ax_p.plot(hrs, df["P_grid_pcc_kW"], color=GRID_COLOR, lw=1.6, ls="-.", label="Grid Import", zorder=5)
+        ax_p.plot(hrs, col("P_load_kW"), color=LOAD_COLOR, lw=1.9, label="Load", zorder=4)
+        ax_p.plot(hrs, col("P_PV_avail_clipped_kW"), color=PV_AVAIL_COLOR, ls="--", lw=1.4, label="Available PV", zorder=3)
+        ax_p.plot(hrs, col("P_PV_dispatched_kW"), color=PV_DISP_COLOR, lw=1.9, label="Dispatched PV", zorder=4)
+        ax_p.plot(hrs, col("P_bat_net_kW"), color="#7c3aed", lw=1.6, label="Battery", zorder=3)
+        ax_p.plot(hrs, col("P_grid_pcc_kW"), color=GRID_COLOR, lw=1.6, ls="-.", label="Grid Import", zorder=5)
         ax_p.set_title("[A] Microgrid Active Power", fontsize=11, fontweight="bold", color="#0f172a", pad=24)
         ax_p.set_ylabel("Power (kW)", fontsize=9.5, fontweight="bold", color="#0f172a")
         ax_p.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=5, frameon=False, fontsize=8.3, columnspacing=0.9)
 
         # [B] Microgrid Bus Voltages
         ax_v = axes1[0, 1]
-        ax_v.plot(hrs, df["V_pv_pu"], color=PV_DISP_COLOR, lw=1.8, label="V_PV", zorder=3)
-        ax_v.plot(hrs, df["V_load_pu"], color=LOAD_COLOR, lw=1.6, ls="--", label="V_Load", zorder=4)
-        ax_v.plot(hrs, df["V_bat_pu"], color="#059669", lw=1.5, ls=":", label="V_Bat", zorder=5)
-        v_all_b = np.concatenate([df["V_pv_pu"].values, df["V_load_pu"].values, df["V_bat_pu"].values])
+        ax_v.plot(hrs, col("V_pv_pu"), color=PV_DISP_COLOR, lw=1.8, label="V_PV", zorder=3)
+        ax_v.plot(hrs, col("V_load_pu"), color=LOAD_COLOR, lw=1.6, ls="--", label="V_Load", zorder=4)
+        ax_v.plot(hrs, col("V_bat_pu"), color="#059669", lw=1.5, ls=":", label="V_Bat", zorder=5)
+        v_all_b = np.concatenate([col("V_pv_pu"), col("V_load_pu"), col("V_bat_pu")])
         vb_min, vb_max = float(np.min(v_all_b)), float(np.max(v_all_b))
         vb_pad = max((vb_max - vb_min) * 0.25, 0.0015)
         ax_v.set_ylim(min(vb_min, 0.998) - vb_pad, max(vb_max, 1.000) + vb_pad)
@@ -655,9 +656,9 @@ class OpenDSSGDSTCPController:
         # [C] Generation-Load Balance & Curtailment
         ax_b = axes1[1, 0]
         ax_b.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
-        ax_b.plot(hrs, df["P_balance_prod_cons_kW"], color="#059669", lw=1.8, label="PV − Load Balance", zorder=3)
-        ax_b.plot(hrs, df["P_curt_kW"], color="#e11d48", lw=1.8, label="Curtailed PV", zorder=4)
-        ax_b.fill_between(hrs, 0, df["P_curt_kW"], color="#e11d48", alpha=0.18, zorder=2)
+        ax_b.plot(hrs, col("P_balance_prod_cons_kW"), color="#059669", lw=1.8, label="PV − Load Balance", zorder=3)
+        ax_b.plot(hrs, col("P_curt_kW"), color="#e11d48", lw=1.8, label="Curtailed PV", zorder=4)
+        ax_b.fill_between(hrs, 0, col("P_curt_kW"), color="#e11d48", alpha=0.18, zorder=2)
         ax_b.set_title("[C] Generation–Load Balance & Curtailment", fontsize=11, fontweight="bold", color="#0f172a", pad=24)
         ax_b.set_xlabel("Hour of the Day", fontsize=10, fontweight="bold", color="#0f172a")
         ax_b.set_ylabel("Power (kW)", fontsize=9.5, fontweight="bold", color="#0f172a")
@@ -665,7 +666,7 @@ class OpenDSSGDSTCPController:
 
         # [D] Common Bus Voltage (Single Curve, No Redundant Legend)
         ax_pcc = axes1[1, 1]
-        ax_pcc.plot(hrs, df["V_common_pu"], color=BAT_COLOR, lw=1.9, zorder=4)
+        ax_pcc.plot(hrs, col("V_common_pu"), color=BAT_COLOR, lw=1.9, zorder=4)
         v_com_d = df["V_common_pu"].values
         vd_min, vd_max = float(np.min(v_com_d)), float(np.max(v_com_d))
         vd_pad = max((vd_max - vd_min) * 0.25, 0.0015)
@@ -695,15 +696,15 @@ class OpenDSSGDSTCPController:
 
         # [A] AC Power Flow
         ax1.axhline(0.0, color=SLATE_COLOR, lw=0.85, zorder=1)
-        ax1.plot(hrs, df["P_load_kW"], color=LOAD_COLOR, lw=2.0, label="Load Demand", zorder=4)
-        ax1.plot(hrs, df["P_PV_avail_clipped_kW"], color=PV_AVAIL_COLOR, ls="--", lw=1.6, label="Available PV", zorder=3)
-        ax1.plot(hrs, df["P_PV_dispatched_kW"], color=PV_DISP_COLOR, lw=2.0, label="Dispatched PV", zorder=4)
+        ax1.plot(hrs, col("P_load_kW"), color=LOAD_COLOR, lw=2.0, label="Load Demand", zorder=4)
+        ax1.plot(hrs, col("P_PV_avail_clipped_kW"), color=PV_AVAIL_COLOR, ls="--", lw=1.6, label="Available PV", zorder=3)
+        ax1.plot(hrs, col("P_PV_dispatched_kW"), color=PV_DISP_COLOR, lw=2.0, label="Dispatched PV", zorder=4)
         ax1.fill_between(
-            hrs, df["P_PV_dispatched_kW"], df["P_PV_avail_clipped_kW"],
-            where=(df["P_PV_avail_clipped_kW"] > df["P_PV_dispatched_kW"] + 0.05),
+            hrs, col("P_PV_dispatched_kW"), col("P_PV_avail_clipped_kW"),
+            where=(col("P_PV_avail_clipped_kW") > col("P_PV_dispatched_kW") + 0.05),
             interpolate=True, color=CURT_COLOR, alpha=0.25, label="Curtailed PV", zorder=2
         )
-        ax1.plot(hrs, df["P_grid_pcc_kW"], color=GRID_COLOR, lw=1.9, label="Grid Import", zorder=5)
+        ax1.plot(hrs, col("P_grid_pcc_kW"), color=GRID_COLOR, lw=1.9, label="Grid Import", zorder=5)
         max_p1 = max(
             float(np.max(df["P_load_kW"])),
             float(np.max(df["P_PV_avail_clipped_kW"])),

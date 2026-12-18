@@ -88,7 +88,8 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     if merged.empty:
         raise ValueError("No overlapping time steps between DSTCP CSV and LabVIEW HIL CSV.")
 
-    hrs = merged["hour_dss"].values if "hour_dss" in merged.columns else merged["step"].values * 0.25
+    hrs = np.asarray(merged["hour_dss"].to_numpy(dtype=float) if "hour_dss" in merged.columns else merged["step"].to_numpy(dtype=float) * 0.25, dtype=float)
+    arr = lambda col: merged[col].to_numpy(dtype=float)
     n_steps = int(len(merged))
     mark_every = max(1, n_steps // 24)  # ~24 crisp hollow markers across the 24h axis
 
@@ -153,10 +154,10 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax1 = fig.add_subplot(gs[0, 0])
     ax1_r = fig.add_subplot(gs[1, 0], sharex=ax1)
 
-    ax1.plot(hrs, merged["P_PV_avail_clipped_kW_dss"], color="#f59e0b", ls=":", lw=1.4, alpha=0.85, label="PV Available (Uncurtailed)")
-    ax1.plot(hrs, merged["P_PV_dispatched_kW_dss"], color="#2563eb", lw=5.0, alpha=0.32, solid_capstyle="round", label="DSTCP Software (Band)")
+    ax1.plot(hrs, arr("P_PV_avail_clipped_kW_dss"), color="#f59e0b", ls=":", lw=1.4, alpha=0.85, label="PV Available (Uncurtailed)")
+    ax1.plot(hrs, arr("P_PV_dispatched_kW_dss"), color="#2563eb", lw=5.0, alpha=0.32, solid_capstyle="round", label="DSTCP Software (Band)")
     ax1.plot(
-        hrs, merged["P_PV_dispatched_kW_hil"], color="#dc2626", ls="--", lw=1.5,
+        hrs, arr("P_PV_dispatched_kW_hil"), color="#dc2626", ls="--", lw=1.5,
         marker="o", markevery=mark_every, markersize=4.6, markerfacecolor="white", markeredgewidth=1.3,
         label="LabVIEW HIL (Dashed + ○)",
     )
@@ -166,7 +167,7 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax1.legend(loc="upper right", fontsize=8, framealpha=0.92)
     plt.setp(ax1.get_xticklabels(), visible=False)
 
-    diff_pv = merged["P_PV_dispatched_kW_hil"].values - merged["P_PV_dispatched_kW_dss"].values
+    diff_pv = arr("P_PV_dispatched_kW_hil") - arr("P_PV_dispatched_kW_dss")
     _plot_residual_strip(ax1_r, hrs, diff_pv, "#dc2626", "ΔPV (kW)", "{:.3f} kW", zero_pad=0.10)
 
     # =========================================================================
@@ -175,9 +176,9 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax2 = fig.add_subplot(gs[0, 1])
     ax2_r = fig.add_subplot(gs[1, 1], sharex=ax2)
 
-    l1, = ax2.plot(hrs, merged["P_bat_net_kW_dss"], color="#0284c7", lw=5.0, alpha=0.32, solid_capstyle="round", label="P_bat DSTCP (Band)")
+    l1, = ax2.plot(hrs, arr("P_bat_net_kW_dss"), color="#0284c7", lw=5.0, alpha=0.32, solid_capstyle="round", label="P_bat DSTCP (Band)")
     l2, = ax2.plot(
-        hrs, merged["P_bat_net_kW_hil"], color="#059669", ls="--", lw=1.5,
+        hrs, arr("P_bat_net_kW_hil"), color="#059669", ls="--", lw=1.5,
         marker="o", markevery=mark_every, markersize=4.4, markerfacecolor="white", markeredgewidth=1.3,
         label="P_bat HIL (Dashed + ○)",
     )
@@ -186,9 +187,9 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax2.grid(True, linestyle="-.", alpha=0.4)
 
     ax2_soc = ax2.twinx()
-    l3, = ax2_soc.plot(hrs, merged["SoC_pct_dss"], color="#7c3aed", lw=4.5, alpha=0.28, label="SoC DSTCP (Band)")
+    l3, = ax2_soc.plot(hrs, arr("SoC_pct_dss"), color="#7c3aed", lw=4.5, alpha=0.28, label="SoC DSTCP (Band)")
     l4, = ax2_soc.plot(
-        hrs, merged["SoC_pct_hil"], color="#6d28d9", ls=":", lw=1.6,
+        hrs, arr("SoC_pct_hil"), color="#6d28d9", ls=":", lw=1.6,
         marker="^", markevery=mark_every, markersize=4.2, markerfacecolor="white", markeredgewidth=1.2,
         label="SoC HIL (Dotted + △)",
     )
@@ -201,7 +202,7 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax2_soc.legend(handles=[l1, l2, l3, l4], loc="upper left", fontsize=7.6, framealpha=0.95)
     plt.setp(ax2.get_xticklabels(), visible=False)
 
-    diff_bat = merged["P_bat_net_kW_hil"].values - merged["P_bat_net_kW_dss"].values
+    diff_bat = arr("P_bat_net_kW_hil") - arr("P_bat_net_kW_dss")
     _plot_residual_strip(ax2_r, hrs, diff_bat, "#059669", "ΔP_bat (kW)", "{:.3f} kW", zero_pad=0.10)
 
     # =========================================================================
@@ -210,9 +211,9 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax3 = fig.add_subplot(gs[2, 0])
     ax3_r = fig.add_subplot(gs[3, 0], sharex=ax3)
 
-    ax3.plot(hrs, merged["P_grid_pcc_kW_dss"], color="#1d4ed8", lw=5.2, alpha=0.30, solid_capstyle="round", label="PCC Grid — DSTCP (Band)")
+    ax3.plot(hrs, arr("P_grid_pcc_kW_dss"), color="#1d4ed8", lw=5.2, alpha=0.30, solid_capstyle="round", label="PCC Grid — DSTCP (Band)")
     ax3.plot(
-        hrs, merged["P_grid_pcc_kW_hil"], color="#0891b2", ls="--", lw=1.55,
+        hrs, arr("P_grid_pcc_kW_hil"), color="#0891b2", ls="--", lw=1.55,
         marker="s", markevery=mark_every, markersize=4.3, markerfacecolor="white", markeredgewidth=1.3,
         label="PCC Grid — LabVIEW HIL (Dashed + □)",
     )
@@ -223,7 +224,7 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax3.legend(loc="upper right", fontsize=8, framealpha=0.92)
     plt.setp(ax3.get_xticklabels(), visible=False)
 
-    diff_pcc = merged["P_grid_pcc_kW_hil"].values - merged["P_grid_pcc_kW_dss"].values
+    diff_pcc = arr("P_grid_pcc_kW_hil") - arr("P_grid_pcc_kW_dss")
     _plot_residual_strip(ax3_r, hrs, diff_pcc, "#0891b2", "ΔPCC (kW)", "{:.3f} kW", zero_pad=0.10)
     ax3_r.set_xlabel("Time (hours)")
 
@@ -233,9 +234,9 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax4 = fig.add_subplot(gs[2, 1])
     ax4_r = fig.add_subplot(gs[3, 1], sharex=ax4)
 
-    ax4.plot(hrs, merged["V_common_pu_dss"], color="#2563eb", lw=5.2, alpha=0.30, solid_capstyle="round", label="V_common — DSTCP (Band)")
+    ax4.plot(hrs, arr("V_common_pu_dss"), color="#2563eb", lw=5.2, alpha=0.30, solid_capstyle="round", label="V_common — DSTCP (Band)")
     ax4.plot(
-        hrs, merged["V_common_pu_hil"], color="#dc2626", ls="--", lw=1.55,
+        hrs, arr("V_common_pu_hil"), color="#dc2626", ls="--", lw=1.55,
         marker="D", markevery=mark_every, markersize=4.2, markerfacecolor="white", markeredgewidth=1.25,
         label="V_common — LabVIEW HIL (Dashed + ◇)",
     )
@@ -248,7 +249,7 @@ def generate_dstcp_vs_hil_comparison(mode: str = "supermarket") -> dict:
     ax4.legend(loc="lower right", fontsize=8, framealpha=0.92)
     plt.setp(ax4.get_xticklabels(), visible=False)
 
-    diff_v_mp = (merged["V_common_pu_hil"].values - merged["V_common_pu_dss"].values) * 1e3  # milli-pu (10^-3 pu)
+    diff_v_mp = (arr("V_common_pu_hil") - arr("V_common_pu_dss")) * 1e3  # milli-pu (10^-3 pu)
     _plot_residual_strip(ax4_r, hrs, diff_v_mp, "#dc2626", "ΔV (m-pu)", "{:.3f} m-pu", zero_pad=0.05)
     ax4_r.set_xlabel("Time (hours)")
 
